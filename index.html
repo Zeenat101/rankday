@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Rankday</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+
+<body>
+  <!-- Top navigation/header -->
+  <header class="topbar">
+    <div class="brand">
+      <!-- Simple inline SVG logo (no external images needed) -->
+      <div class="logo" aria-hidden="true">
+        <svg viewBox="0 0 64 64" width="28" height="28">
+          <!-- Badge shape -->
+          <path d="M32 4l10 6 12 2-2 12 6 10-6 10 2 12-12 2-10 6-10-6-12-2 2-12-6-10 6-10-2-12 12-2 10-6z" fill="currentColor"/>
+          <!-- Check mark -->
+          <path d="M26 35l-5-5-4 4 9 9 21-21-4-4-17 17z" fill="#fff"/>
+        </svg>
+      </div>
+      <div class="brand-text">
+        <div class="brand-name">Rankday</div>
+        <div class="brand-sub">Daily study streaks</div>
+      </div>
+    </div>
+
+    <a class="link" href="#" id="resetLink">Reset</a>
+  </header>
+
+  <!-- Main content -->
+  <main class="container">
+    <section class="hero card">
+      <h1 class="title">Build consistency, not pressure.</h1>
+      <p class="subtitle">Check in once per day after you study. Keep your streak alive.</p>
+
+      <div class="grid">
+        <!-- Left: streak + actions -->
+        <div class="panel">
+          <div class="metric">
+            <div class="metric-label">Current streak</div>
+            <div class="metric-value" id="streak">0</div>
+            <div class="pill" id="status">Not checked in today</div>
+          </div>
+
+          <div class="goal">
+            <label for="goalInput">Daily goal (minutes)</label>
+            <input id="goalInput" type="number" min="5" step="5" />
+          </div>
+
+          <div class="meta">
+            <div><span class="meta-label">Started:</span> <span id="startDate">—</span></div>
+            <div><span class="meta-label">Last check-in:</span> <span id="lastDate">—</span></div>
+          </div>
+
+          <div class="buttons">
+            <button id="checkInBtn">I studied today</button>
+            <button class="secondary" id="undoBtn">Undo today</button>
+          </div>
+
+          <p class="tip" id="tip"></p>
+
+          <section class="badges">
+            <h2>Badges</h2>
+            <div id="badgesList" class="badges-list"></div>
+          </section>
+        </div>
+
+        <!-- Right: calendar -->
+        <div class="panel">
+          <div class="calendar-header">
+            <h2 class="calendar-title">Calendar</h2>
+            <div class="calendar-controls">
+              <button class="iconbtn" id="prevMonthBtn" aria-label="Previous month">‹</button>
+              <div class="calendar-month" id="monthLabel">—</div>
+              <button class="iconbtn" id="nextMonthBtn" aria-label="Next month">›</button>
+            </div>
+          </div>
+
+          <div class="calendar" id="calendar"></div>
+
+          <div class="calendar-legend">
+            <span class="legend-item"><span class="dot done"></span> studied</span>
+            <span class="legend-item"><span class="dot today"></span> today</span>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+      <span>Rankday MVP • offline-first</span>
+    </div>
+  </footer>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
