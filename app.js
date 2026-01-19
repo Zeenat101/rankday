@@ -163,8 +163,8 @@ function renderOnboarding() {
     onboardingRoot.classList.add("hidden");
     appRoot.classList.remove("hidden");
 
-    // Render dashboard
-    render(getDerivedState(), getCheckins(), calendarViewDate);
+    // NEW: fully initialize app (timer, wiring, render)
+    bootApp();
   });
 }
 
@@ -282,10 +282,10 @@ function getDerivedState() {
    ====================================================== */
 
 const ACHIEVEMENTS = [
-  { id: "a3", days: 3,  title: "3-Day Start",   subtitle: "Consistency is beginning." },
-  { id: "a7", days: 7,  title: "7-Day Week",    subtitle: "A full week. Keep going." },
+  { id: "a3", days: 3, title: "3-Day Start", subtitle: "Consistency is beginning." },
+  { id: "a7", days: 7, title: "7-Day Week", subtitle: "A full week. Keep going." },
   { id: "a14", days: 14, title: "14-Day Rhythm", subtitle: "This is becoming automatic." },
-  { id: "a30", days: 30, title: "30-Day Habit",  subtitle: "You built a real habit." }
+  { id: "a30", days: 30, title: "30-Day Habit", subtitle: "You built a real habit." }
 ];
 
 function playSound(type) {
@@ -306,8 +306,8 @@ function playSound(type) {
 
     const audio = new Audio(src);
     audio.volume = 0.6;
-    audio.play().catch(() => {});
-  } catch {}
+    audio.play().catch(() => { });
+  } catch { }
 }
 
 
@@ -603,7 +603,7 @@ function completeTodayIfGoalReached() {
   setStreakState(state);
 
   showToast(`Completed today’s streak (${getGoalMinutes()} min).`, {
-  durationMs: 5000
+    durationMs: 5000
   });
   playSound("daily");
 
@@ -1233,18 +1233,10 @@ function wireSoundToggle() {
   });
 }
 
-
 /* ======================================================
-   APP ENTRY POINT
+   BOOT APP (shared startup logic)
    ====================================================== */
-(function init() {
-  const settings = loadSettings();
-
-  if (!settings) {
-    renderOnboarding();
-    return;
-  }
-
+function bootApp() {
   showApp();
 
   // Align timer state with today's date BEFORE any loop/UI reads it
@@ -1268,4 +1260,20 @@ function wireSoundToggle() {
   if (freezeToggle) freezeToggle.checked = !!freeze.isFrozen;
 
   render(state, checkins, calendarViewDate);
+}
+
+
+/* ======================================================
+   APP ENTRY POINT
+   ====================================================== */
+(function init() {
+  const settings = loadSettings();
+
+  if (!settings) {
+    renderOnboarding();
+    return;
+  }
+
+  bootApp();
 })();
+
