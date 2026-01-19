@@ -6,7 +6,42 @@ export const STREAK_KEY = "rankday:streakState:v2";
 export const GOAL_KEY = "rankday:goalMinutes:v1";
 export const CHECKINS_KEY = "rankday:checkins:v1";
 
-// ---- Streak state (derived UI can read this quickly) ----
+// ======================================================
+// EXTRA STORAGE KEYS (advanced features)
+// ------------------------------------------------------
+// These support timer, graph, freeze, achievements,
+// and user preferences. Keeping them centralized
+// makes future backend migration easy.
+// ======================================================
+
+export const DAILY_TOTALS_KEY = "rankday:dailyTotalsMs:v1";
+// { [YYYY-MM-DD]: number (milliseconds studied that day) }
+
+export const TIMER_STATE_KEY  = "rankday:timerState:v1";
+// { dateKey,isRunning,isPaused,startedAt,accumulatedMs }
+
+export const FREEZE_STATE_KEY = "rankday:freezeState:v1";
+// { isFrozen,currentStartKey,periods:[{start,end}] }
+
+export const EARNED_ACH_KEY   = "rankday:earnedAchievements:v1";
+// string[] of achievement IDs
+
+export const PREFS_KEY        = "rankday:prefs:v1";
+// { soundEnabled: boolean }
+
+
+// ---- Streak state (cached for fast UI reads) ----
+// The true source of truth is the check-in dates.
+// This is a derived, convenience state.
+
+function safeParse(raw, fallback) {
+  try {
+    return raw ? JSON.parse(raw) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
 // We keep streak + lastCheckIn for fast UI, but the source of truth is check-in dates.
 export function getStreakState() {
   const raw = localStorage.getItem(STREAK_KEY);
@@ -15,7 +50,7 @@ export function getStreakState() {
   try {
     const parsed = JSON.parse(raw);
     return {
-      streak: Number(parsed.streak) || 0,
+      streak: Math.max(0, Number(parsed.streak) || 0),
       lastCheckIn: typeof parsed.lastCheckIn === "string" ? parsed.lastCheckIn : null
     };
   } catch {
@@ -60,9 +95,100 @@ export function setCheckins(dates) {
   localStorage.setItem(CHECKINS_KEY, JSON.stringify(uniqueSorted));
 }
 
-// Clears everything for this app
+// ======================================================
+// RESET ALL USER PROGRESS (SAFE RESET)
+// ------------------------------------------------------
+// Clears *all* progress-related data:
+//
+// - streak state
+// - daily goal minutes
+// - check-in history
+// - study timer state
+// - per-day study totals (graph)
+// - freeze / vacation periods
+// - earned achievements
+// - user preferences (sound, etc.)
+//
+// IMPORTANT:
+// - Does NOT clear onboarding or study plan settings
+//   (those are intentionally preserved so users
+//    don’t have to reconfigure their schedule).
+// ======================================================
 export function clearAll() {
+  // Core streak data
   localStorage.removeItem(STREAK_KEY);
   localStorage.removeItem(GOAL_KEY);
   localStorage.removeItem(CHECKINS_KEY);
+
+  // Extended features
+  localStorage.removeItem(DAILY_TOTALS_KEY);
+  localStorage.removeItem(TIMER_STATE_KEY);
+  localStorage.removeItem(FREEZE_STATE_KEY);
+  localStorage.removeItem(EARNED_ACH_KEY);
+  localStorage.removeItem(PREFS_KEY);
+}
+
+
+
+
+// ---- Daily totals ----
+export function getDailyTotals() {
+  return safeParse(localStorage.getItem(DAILY_TOTALS_KEY), {});
+}
+
+export function setDailyTotals(obj) {
+  localStorage.setItem(DAILY_TOTALS_KEY, JSON.stringify(obj || {}));
+}
+
+// ---- Timer state ----
+export function getTimerState() {
+  const fallback = {
+  dateKey: null,
+  isRunning: false,
+  isPaused: false,
+  startedAt: null,
+  accumulatedMs: 0
+  };
+  return { ...fallback, ...safeParse(localStorage.getItem(TIMER_STATE_KEY), fallback) };
+}
+
+export function setTimerState(state) {
+  localStorage.setItem(TIMER_STATE_KEY, JSON.stringify(state));
+}
+
+// ---- Freeze (vacation pause) ----
+export function getFreezeState() {
+  return safeParse(localStorage.getItem(FREEZE_STATE_KEY), {
+    isFrozen: false,
+    currentStartKey: null,
+    periods: []
+  });
+}
+
+export function setFreezeState(state) {
+  localStorage.setItem(FREEZE_STATE_KEY, JSON.stringify(state));
+}
+
+// ---- Earned achievements ----
+export function getEarnedAchievements() {
+  const arr = safeParse(localStorage.getItem(EARNED_ACH_KEY), []);
+  return Array.isArray(arr) ? arr.filter(x => typeof x === "string") : [];
+}
+
+export function setEarnedAchievements(ids) {
+  const clean = Array.from(new Set((ids || []).filter(x => typeof x === "string")));
+  localStorage.setItem(EARNED_ACH_KEY, JSON.stringify(clean));
+}
+
+// ---- Preferences (sound, etc.) ----
+export function getPrefs() {
+  const p = safeParse(localStorage.getItem(PREFS_KEY), {});
+  return {
+    soundEnabled: p.soundEnabled !== false // default true
+  };
+}
+
+export function setPrefs(next) {
+  const current = getPrefs();
+  localStorage.setItem(PREFS_KEY, JSON.stringify({ ...current, ...next }));
 }
