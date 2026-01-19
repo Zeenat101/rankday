@@ -327,12 +327,6 @@ function showToast(message, opts = {}) {
     el.remove();
   });
 
-  if (opts.sound) {
-  const prefs = getPrefs();
-  const soundEnabled = prefs?.soundEnabled ?? true;
-  if (soundEnabled) playToastSound();
-  }
-
 }
 
 function celebrateAchievement(ach) {
