@@ -13,7 +13,10 @@
   <div id="onboardingRoot"></div>
 
   <div id="appRoot" class="hidden">
-    <!-- Top navigation/header -->
+    <!-- ======================================================
+         TOP NAVIGATION / HEADER
+         - Step 2: Streak + status moved here (right side)
+         ====================================================== -->
     <header class="topbar">
       <div class="brand">
         <div class="logo" aria-hidden="true">
@@ -30,24 +33,31 @@
         </div>
       </div>
 
-      <a class="link" href="#" id="resetLink">Reset</a>
+      <!-- Right-side actions + compact streak -->
+      <div class="topbar-right">
+        <div class="topbar-streak" aria-label="Current streak">
+          <div class="topbar-streak-label">Streak</div>
+          <div class="topbar-streak-value" id="streak">0</div>
+        </div>
+
+        <div class="topbar-streak" aria-label="Discipline score">
+          <div class="topbar-streak-label">Discipline</div>
+          <div class="topbar-streak-value" id="disciplineScore">100</div>
+        </div>
+      </div>
     </header>
 
-    <!-- Main content -->
+    <!-- ======================================================
+         MAIN CONTENT
+         ====================================================== -->
     <main class="container">
       <section class="hero card">
         <h1 class="title">Build consistency, not pressure.</h1>
         <p class="subtitle">Start the timer, hit your goal, and your streak completes automatically.</p>
 
         <div class="grid">
-          <!-- Left: streak + timer + controls -->
+          <!-- Left: timer + controls -->
           <div class="panel">
-            <div class="metric">
-              <div class="metric-label">Current streak</div>
-              <div class="metric-value" id="streak">0</div>
-              <div class="pill" id="status" aria-live="polite">Not completed today</div>
-            </div>
-
             <!-- Timer -->
             <section class="timer card-lite" aria-label="Study timer">
               <div class="timer-head">
@@ -55,8 +65,16 @@
                   <div class="section-title">Study timer</div>
                   <div class="muted small">Completes today automatically when you reach your goal.</div>
                 </div>
-                <div class="pill subtle" id="todayGoalBadge">Goal: <span id="goalMinsValInline">20</span> min</div>
+
+                <div class="pill subtle" id="todayGoalBadge">
+                  Goal: <span id="goalMinsValInline">20</span> min
+                </div>
+
+                <div style="display:flex; flex-direction:column; align-items:flex-end; gap:8px;">
+                  <span id="status" class="pill">Not completed today</span>
+                </div>
               </div>
+
 
               <div class="timer-row">
                 <div class="timer-display" id="timerDisplay">0:00</div>
@@ -64,20 +82,29 @@
                   <button id="startTimerBtn" class="btn-primary" type="button">Start</button>
                   <button id="pauseTimerBtn" class="btn-secondary" type="button">Pause</button>
                   <button id="stopTimerBtn" class="btn-secondary" type="button">Stop</button>
+                  <button id="resetTodayBtn" class="btn-secondary" type="button">Reset today</button>
                 </div>
               </div>
 
               <div class="freeze-row">
-                <label class="freeze-toggle">
-                  <input id="freezeToggle" type="checkbox" />
-                  <span>Pause streak (vacation)</span>
-                </label>
+                <!-- Pause streak (vacation) -->
+                <div class="freeze-block">
+                  <label class="freeze-toggle">
+                    <input id="freezeToggle" type="checkbox" />
+                    <span>Pause streak (vacation)</span>
+                  </label>
+
+                  <!-- Hint MUST sit directly under Pause streak -->
+                  <div id="freezeHint" class="muted small"></div>
+                </div>
+
+                <!-- App sounds -->
                 <label class="freeze-toggle">
                   <input id="soundToggle" type="checkbox" />
                   <span>App sounds</span>
                 </label>
-                <div id="freezeHint" class="muted small"></div>
               </div>
+
             </section>
 
             <!-- Daily goal (minutes) -->
@@ -102,8 +129,8 @@
               <div><span class="meta-label">Last check-in:</span> <span id="lastDate">—</span></div>
             </div>
 
-            <!-- Manual fallback (optional) -->
-            <details class="manual">
+            <!-- Manual fallback (hidden by request) -->
+            <details class="manual hidden">
               <summary class="muted">Manual check-in (fallback)</summary>
               <div class="buttons mt-10">
                 <button id="checkInBtn" type="button">I studied today</button>
@@ -113,16 +140,22 @@
 
             <p class="tip" id="tip"></p>
 
-            <!-- Achievements (replaces badges list in JS; keeps same ids) -->
             <section class="badges">
               <h2>Achievements</h2>
               <div id="badgesList" class="badges-list"></div>
             </section>
-
-
+            <!-- Danger zone: destructive actions live away from daily controls -->
+            <div class="danger-zone">
+              <button id="resetAllBtn" class="btn-danger" type="button">
+                Reset all data
+              </button>
+              <div class="danger-hint">
+                Clears streak, check-ins, calendar history, and settings. Discipline stays.
+              </div>
+            </div>
           </div>
 
-          <!-- Right: calendar -->
+          <!-- Right: calendar + graph (Step 2: graph moved under calendar) -->
           <div class="panel">
             <div class="calendar-header">
               <h2 class="calendar-title">Calendar</h2>
@@ -139,17 +172,18 @@
               <span class="legend-item"><span class="dot done"></span> studied</span>
               <span class="legend-item"><span class="dot today"></span> today</span>
             </div>
-          </div>
-          <!-- Graph -->
-          <section class="graph card-lite" aria-label="Daily study graph">
-            <div class="timer-head">
-              <div>
-                <div class="section-title">Daily study</div>
-                <div class="muted small">Hours studied per day (last 14 days)</div>
+
+            <!-- Graph -->
+            <section class="graph-in-panel card-lite" aria-label="Daily study graph">
+              <div class="timer-head">
+                <div>
+                  <div class="section-title">Daily study</div>
+                  <div class="muted small">Last 14 days</div>
+                </div>
               </div>
-            </div>
-            <canvas id="studyGraph" class="graph-canvas"></canvas>
-          </section>
+              <canvas id="studyGraph" class="graph-canvas"></canvas>
+            </section>
+          </div>
         </div>
       </section>
     </main>
@@ -163,10 +197,8 @@
 
   <script type="module" src="./app.js"></script>
 
-  <!-- Optional: tiny progressive enhancement to mirror goal value into the timer badge -->
+  <!-- Progressive enhancement: keep timer goal badge in sync on first paint -->
   <script>
-    // If JS module hasn't run yet, this will be overwritten later.
-    // Keeps the goal badge from looking stale on first paint.
     (function () {
       const goalEl = document.getElementById("goalMinsVal");
       const inlineEl = document.getElementById("goalMinsValInline");

@@ -1,7 +1,14 @@
 // app.js (ES module)
-// Business rules + UI logic.
-// NOTE: You previously kept storage in data.js. For the new features (timer, freeze, graph, achievements),
-// this file stores a few additional keys in localStorage to keep everything working end-to-end.
+// Rankday — UI + business rules.
+//
+// Architecture notes:
+// - data.js remains the ONLY file that directly touches localStorage.
+// - app.js focuses on rendering + interactions + derived state.
+// - UI layout expectations (from your updated index.html):
+//   - Topbar has #streak and #status (moved next to Reset).
+//   - Graph canvas #studyGraph is now under the Calendar (right panel).
+//   - Achievements render into #badgesList as a card grid.
+//   - Manual check-in exists in DOM but is hidden by CSS (fallback only).
 
 import {
   setStreakState,
@@ -10,7 +17,6 @@ import {
   getCheckins,
   setCheckins,
   clearAll,
-
   getDailyTotals,
   setDailyTotals,
   getTimerState,
@@ -20,13 +26,15 @@ import {
   getEarnedAchievements,
   setEarnedAchievements,
   getPrefs,
-  setPrefs
+  setPrefs,
+  getDisciplineScore,
+  setDisciplineScore,
+  ensureDisciplineScore
 } from "./data.js";
 
-
-/* ===============================
+/* ======================================================
    SETTINGS STORAGE (ONBOARDING)
-   =============================== */
+   ====================================================== */
 
 function loadSettings() {
   const data = localStorage.getItem("rankday_settings");
@@ -38,7 +46,7 @@ function saveSettings(settings) {
 }
 
 /* ======================================================
-   PLAN SETTINGS (study days + future edits)
+   PLAN SETTINGS (study days)
    ====================================================== */
 
 function getPlan() {
@@ -61,6 +69,7 @@ function savePlan(studyDays) {
 /* ======================================================
    VISIBILITY CONTROL
    ====================================================== */
+
 function showApp() {
   const appRoot = document.getElementById("appRoot");
   const onboardingRoot = document.getElementById("onboardingRoot");
@@ -70,8 +79,9 @@ function showApp() {
 }
 
 /* ======================================================
-   ONBOARDING UI (first-time setup)
+   ONBOARDING UI
    ====================================================== */
+
 function renderOnboarding() {
   const onboardingRoot = document.getElementById("onboardingRoot");
   const appRoot = document.getElementById("appRoot");
@@ -93,7 +103,7 @@ function renderOnboarding() {
       <h2>Setup (1 minute)</h2>
       <p><b>Which days do you study?</b><br/>Break days won’t break your streak.</p>
       <p class="muted" style="margin-top:8px;">
-      You can change your days and minutes later from the dashboard.
+        You can change your days and minutes later from the dashboard.
       </p>
 
       <div id="daysRow" class="days-row"></div>
@@ -112,12 +122,14 @@ function renderOnboarding() {
   let studyDays = [1, 2, 3, 4, 5];
 
   let minutes = getGoalMinutes();
-  document.getElementById("minsVal").textContent = String(minutes);
+  const minsVal = document.getElementById("minsVal");
+  if (minsVal) minsVal.textContent = String(minutes);
 
   const dayLabels = ["S", "M", "T", "W", "T", "F", "S"];
   const daysRow = document.getElementById("daysRow");
 
   function drawDays() {
+    if (!daysRow) return;
     daysRow.innerHTML = "";
     dayLabels.forEach((label, dayIndex) => {
       const selected = studyDays.includes(dayIndex);
@@ -141,15 +153,16 @@ function renderOnboarding() {
   }
   drawDays();
 
-  function setMinutes(v) {
+  function setMinutesLocal(v) {
     minutes = Math.max(5, Math.min(300, v));
-    document.getElementById("minsVal").textContent = String(minutes);
+    const el = document.getElementById("minsVal");
+    if (el) el.textContent = String(minutes);
   }
 
-  document.getElementById("minusBtn").addEventListener("click", () => setMinutes(minutes - 5));
-  document.getElementById("plusBtn").addEventListener("click", () => setMinutes(minutes + 5));
+  document.getElementById("minusBtn")?.addEventListener("click", () => setMinutesLocal(minutes - 5));
+  document.getElementById("plusBtn")?.addEventListener("click", () => setMinutesLocal(minutes + 5));
 
-  document.getElementById("startBtn").addEventListener("click", () => {
+  document.getElementById("startBtn")?.addEventListener("click", () => {
     if (studyDays.length === 0) {
       alert("Select at least 1 study day.");
       return;
@@ -163,13 +176,12 @@ function renderOnboarding() {
     onboardingRoot.classList.add("hidden");
     appRoot.classList.remove("hidden");
 
-    // NEW: fully initialize app (timer, wiring, render)
     bootApp();
   });
 }
 
 /* ======================================================
-   Date helpers
+   DATE HELPERS
    ====================================================== */
 
 function pad2(n) {
@@ -201,16 +213,14 @@ function addDaysKey(dateKey, deltaDays) {
 }
 
 /* ======================================================
-   Freeze (vacation pause) logic
+   FREEZE (VACATION PAUSE)
    ====================================================== */
 
 function isDateWithinPeriod(dateKey, startKey, endKey) {
-  // inclusive
-  return dateKey >= startKey && dateKey <= endKey;
+  return dateKey >= startKey && dateKey <= endKey; // inclusive
 }
 
 function isFrozenGap(dateKey, freezeState) {
-  // dateKey is a day that is missing from checkins; decide whether to ignore it
   if (!freezeState) return false;
 
   // Completed freeze periods
@@ -231,7 +241,7 @@ function isFrozenGap(dateKey, freezeState) {
 }
 
 /* ======================================================
-   Streak computation (source of truth = checkins, plus freeze)
+   STREAK COMPUTATION (SOURCE OF TRUTH: CHECKINS)
    ====================================================== */
 
 function computeStreak(checkins, freezeState) {
@@ -245,20 +255,17 @@ function computeStreak(checkins, freezeState) {
   if (!set.has(cursorKey)) cursorKey = addDaysKey(cursorKey, -1);
 
   while (true) {
-    // If checked, count it and go back 1 day
     if (set.has(cursorKey)) {
       streak += 1;
       cursorKey = addDaysKey(cursorKey, -1);
       continue;
     }
 
-    // If not checked, allow gaps that are frozen
     if (isFrozenGap(cursorKey, freezeState)) {
       cursorKey = addDaysKey(cursorKey, -1);
       continue;
     }
 
-    // Otherwise streak ends
     break;
   }
 
@@ -273,12 +280,11 @@ function stateFromCheckins(checkins) {
 }
 
 function getDerivedState() {
-  // Always use history -> derived state, not stored state
   return stateFromCheckins(getCheckins());
 }
 
 /* ======================================================
-   Achievements (replaces badges) + celebration
+   ACHIEVEMENTS
    ====================================================== */
 
 const ACHIEVEMENTS = [
@@ -288,6 +294,72 @@ const ACHIEVEMENTS = [
   { id: "a30", days: 30, title: "30-Day Habit", subtitle: "You built a real habit." }
 ];
 
+/**
+ * Returns SVG markup for an achievement badge.
+ *
+ * Visual rules:
+ * - Color varies by milestone
+ * - Earned badges are saturated
+ * - Locked badges are muted
+ */
+
+function badgeSvg(days, earned) {
+  // Color by milestone
+  let accent;
+  switch (days) {
+    case 3:
+      accent = "#C9A24D"; // gold
+      break;
+    case 7:
+      accent = "#3B82F6"; // blue
+      break;
+    case 14:
+      accent = "#8B5CF6"; // purple
+      break;
+    case 30:
+      accent = "#16A34A"; // green
+      break;
+    default:
+      accent = "#9CA3AF"; // fallback gray
+  }
+
+  const stroke = earned ? accent : "rgba(43,43,43,0.25)";
+  const fill = earned ? `${accent}22` : "rgba(43,43,43,0.04)";
+  const text = earned ? "#0B1F3B" : "rgba(43,43,43,0.55)";
+
+  return `
+  <svg viewBox="0 0 96 96" width="72" height="72" aria-hidden="true">
+    <!-- Shield -->
+    <path d="M48 6 78 20v29c0 21-14 33-30 41C32 82 18 70 18 49V20L48 6Z"
+      fill="${fill}"
+      stroke="${stroke}"
+      stroke-width="4" />
+
+    <!-- Check mark (raised) -->
+    <path d="M34 42l8 8 20-22"
+      fill="none"
+      stroke="${stroke}"
+      stroke-width="5"
+      stroke-linecap="round"
+      stroke-linejoin="round"/>
+
+    <!-- Days label -->
+    <text x="48" y="64"
+      text-anchor="middle"
+      font-size="13"
+      font-weight="800"
+      fill="${text}">
+      ${days} days
+    </text>
+  </svg>`;
+}
+
+
+
+/**
+ * Plays branded audio, respecting user preference.
+ * Uses ./sounds/... which matches your folder structure.
+ */
 function playSound(type) {
   try {
     const prefs = getPrefs();
@@ -295,25 +367,22 @@ function playSound(type) {
     if (!soundEnabled) return;
 
     let src = "";
-
-    if (type === "daily") {
-      src = "/sounds/daily-complete.mp3";
-    } else if (type === "achievement") {
-      src = "/sounds/achievement.mp3";
-    } else {
-      return;
-    }
+    if (type === "daily") src = "./sounds/daily-complete.mp3";
+    if (type === "achievement") src = "./sounds/achievement.mp3";
+    if (!src) return;
 
     const audio = new Audio(src);
     audio.volume = 0.6;
-    audio.play().catch(() => { });
-  } catch { }
+    audio.play().catch(() => { /* ignore autoplay blocks */ });
+  } catch {
+    // Never block the app due to audio issues.
+  }
 }
 
-
-
+/**
+ * Lightweight toast. Click to dismiss.
+ */
 function showToast(message, opts = {}) {
-
   const durationMs = typeof opts.durationMs === "number" ? opts.durationMs : 5000;
 
   const el = document.createElement("div");
@@ -326,232 +395,28 @@ function showToast(message, opts = {}) {
     clearTimeout(t);
     el.remove();
   });
-
-}
-
-function celebrateAchievement(ach) {
-  playSound("achievement");
-
-  const overlay = document.createElement("div");
-  overlay.className = "celebrate-overlay";
-
-  const backdrop = document.createElement("div");
-  backdrop.className = "celebrate-backdrop";
-
-  const card = document.createElement("div");
-  card.className = "celebrate-card";
-
-  const canvas = document.createElement("canvas");
-  canvas.className = "confetti-canvas";
-
-  const title = document.createElement("div");
-  title.className = "celebrate-title";
-  title.textContent = `Achievement unlocked: ${ach.title}`;
-
-  const sub = document.createElement("div");
-  sub.className = "celebrate-sub";
-  sub.textContent = ach.subtitle;
-
-  const actions = document.createElement("div");
-  actions.className = "celebrate-actions";
-
-  const btn = document.createElement("button");
-  btn.type = "button";
-  btn.className = "celebrate-btn";
-  btn.textContent = "Nice";
-
-  actions.appendChild(btn);
-  card.appendChild(canvas);
-  card.appendChild(title);
-  card.appendChild(sub);
-  card.appendChild(actions);
-
-  overlay.appendChild(backdrop);
-  overlay.appendChild(card);
-  document.body.appendChild(overlay);
-
-  function close() {
-    overlay.remove();
-  }
-  backdrop.addEventListener("click", close);
-  btn.addEventListener("click", close);
-
-  runConfetti(canvas, 1400);
-}
-
-function showDailyCompletionModal(state) {
-  const overlay = document.createElement("div");
-  overlay.className = "celebrate-overlay";
-
-  const backdrop = document.createElement("div");
-  backdrop.className = "celebrate-backdrop";
-
-  const card = document.createElement("div");
-  card.className = "celebrate-card";
-
-  const title = document.createElement("div");
-  title.className = "celebrate-title";
-  title.textContent = "Completed today";
-
-  const sub = document.createElement("div");
-  sub.className = "celebrate-sub";
-  sub.textContent = `Streak: ${state.streak} day${state.streak === 1 ? "" : "s"}.`;
-
-  // 7-dot week progress
-  const dots = document.createElement("div");
-  dots.className = "week-dots";
-
-  const filled = Math.min(state.streak, 7);
-  for (let i = 0; i < 7; i++) {
-    const d = document.createElement("div");
-    d.className = i < filled ? "week-dot filled" : "week-dot";
-    dots.appendChild(d);
-  }
-
-  const actions = document.createElement("div");
-  actions.className = "celebrate-actions";
-
-  const btn = document.createElement("button");
-  btn.type = "button";
-  btn.className = "celebrate-btn";
-  btn.textContent = "Continue";
-
-  actions.appendChild(btn);
-
-  card.appendChild(title);
-  card.appendChild(sub);
-  card.appendChild(dots);
-  card.appendChild(actions);
-
-  overlay.appendChild(backdrop);
-  overlay.appendChild(card);
-  document.body.appendChild(overlay);
-
-  const close = () => overlay.remove();
-  backdrop.addEventListener("click", close);
-  btn.addEventListener("click", close);
-
-  setTimeout(close, 5000);
-}
-
-function runConfetti(canvas, durationMs) {
-  const ctx = canvas.getContext("2d");
-  const start = performance.now();
-
-  function resize() {
-    const rect = canvas.getBoundingClientRect();
-    const dpr = window.devicePixelRatio || 1;
-    canvas.width = Math.floor(rect.width * dpr);
-    canvas.height = Math.floor(rect.height * dpr);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  }
-  resize();
-
-  const rect = canvas.getBoundingClientRect();
-  const W = rect.width;
-  const H = rect.height;
-
-  const pieces = Array.from({ length: 90 }, () => ({
-    x: Math.random() * W,
-    y: -20 - Math.random() * 180,
-    vx: (Math.random() - 0.5) * 2.6,
-    vy: 2 + Math.random() * 3.4,
-    r: 3 + Math.random() * 3,
-    rot: Math.random() * Math.PI,
-    vr: (Math.random() - 0.5) * 0.18
-  }));
-
-  function draw(now) {
-    const t = now - start;
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-    // simple sparkle/confetti (no custom colors requested)
-    for (const p of pieces) {
-      p.x += p.vx;
-      p.y += p.vy;
-      p.rot += p.vr;
-
-      ctx.save();
-      ctx.translate(p.x, p.y);
-      ctx.rotate(p.rot);
-      ctx.fillRect(-p.r, -p.r / 2, p.r * 2, p.r);
-      ctx.restore();
-    }
-
-    if (t < durationMs) requestAnimationFrame(draw);
-  }
-
-  requestAnimationFrame(draw);
-  window.addEventListener("resize", resize, { once: true });
-}
-
-function renderAchievements(streak) {
-  // Replaces badgesListEl usage
-  if (!badgesListEl) return;
-  badgesListEl.innerHTML = "";
-
-  const grid = document.createElement("div");
-  grid.className = "ach-grid";
-
-  for (const a of ACHIEVEMENTS) {
-    const earned = streak >= a.days;
-
-    const card = document.createElement("div");
-    card.className = earned ? "ach-card" : "ach-card locked";
-
-    const top = document.createElement("div");
-    top.className = "ach-top";
-
-    const title = document.createElement("div");
-    title.className = "ach-title";
-    title.textContent = a.title;
-
-    const pill = document.createElement("div");
-    pill.className = "ach-pill";
-    pill.textContent = earned ? `✓ ${a.days} days` : `${a.days} days`;
-
-    const sub = document.createElement("div");
-    sub.className = "ach-sub";
-    sub.textContent = earned ? a.subtitle : "Not yet earned.";
-
-    top.appendChild(title);
-    top.appendChild(pill);
-    card.appendChild(top);
-    card.appendChild(sub);
-    grid.appendChild(card);
-  }
-
-  badgesListEl.appendChild(grid);
-}
-
-function checkAndCelebrateNewAchievements(streak) {
-  const earned = new Set(getEarnedAchievements());
-  for (const a of ACHIEVEMENTS) {
-    if (streak >= a.days && !earned.has(a.id)) {
-      earned.add(a.id);
-      setEarnedAchievements([...earned]);
-      celebrateAchievement(a);
-      break; // celebrate one at a time
-    }
-  }
 }
 
 /* ======================================================
-   Timer + daily totals + auto check-in
+   TIMER + TOTALS + AUTO CHECK-IN
    ====================================================== */
 
+/**
+ * Ensures timer state is aligned with the current day.
+ * If day rolled over, resets to a clean state for today.
+ */
 function ensureTimerForToday() {
   const todayKey = toDateKey(new Date());
   const ts = getTimerState();
 
   if (ts.dateKey !== todayKey) {
-    // day rolled over; stop timer and reset for new day
     setTimerState({
       dateKey: todayKey,
       isRunning: false,
       isPaused: false,
       startedAt: null,
-      accumulatedMs: 0
+      accumulatedMs: 0,
+      lastSeenAt: Date.now() // safe extra field
     });
   }
 }
@@ -560,12 +425,9 @@ function getTodayTotalMs() {
   ensureTimerForToday();
   const ts = getTimerState();
 
-  // Live running time
   if (ts.isRunning && !ts.isPaused && ts.startedAt) {
-    return Math.max(0, ts.accumulatedMs + (Date.now() - ts.startedAt));
+    return Math.max(0, (ts.accumulatedMs || 0) + (Date.now() - ts.startedAt));
   }
-
-  // Not running: just what we accumulated
   return Math.max(0, ts.accumulatedMs || 0);
 }
 
@@ -595,105 +457,257 @@ function completeTodayIfGoalReached() {
   const checkins = getCheckins();
   if (checkins.includes(todayKey)) return;
 
-  // Auto check-in
   checkins.push(todayKey);
   setCheckins(checkins);
 
   const state = stateFromCheckins(checkins);
   setStreakState(state);
 
-  showToast(`Completed today’s streak (${getGoalMinutes()} min).`, {
-    durationMs: 5000
-  });
+  showToast(`Completed today’s streak (${getGoalMinutes()} min).`, { durationMs: 5000 });
   playSound("daily");
 
-  showDailyCompletionModal(state);
-
+  // Celebrate achievements when crossing a milestone
   checkAndCelebrateNewAchievements(state.streak);
 
   render(state, checkins, calendarViewDate);
 }
 
-/* ======================================================
-   Graph (daily study time)
-   ====================================================== */
+/**
+ * If the timer was running and the user closed the app, we show a recovery prompt.
+ * This avoids accidental multi-hour sessions.
+ */
+function maybeShowTimerRecovery() {
+  ensureTimerForToday();
+  const ts = getTimerState();
 
+  // Only recover if running and we have a real start time
+  if (!ts.isRunning || ts.isPaused || !ts.startedAt) return;
+
+  const now = Date.now();
+  const elapsed = now - ts.startedAt;
+
+  // Heuristic threshold (can be tuned). 2+ hours usually means "forgot to stop".
+  const THRESHOLD_MS = 2 * 60 * 60 * 1000;
+  if (elapsed < THRESHOLD_MS) return;
+
+  showTimerRecoveryModal(elapsed);
+}
+
+function showTimerRecoveryModal(elapsedMs) {
+  const overlay = document.createElement("div");
+  overlay.className = "celebrate-overlay";
+
+  const backdrop = document.createElement("div");
+  backdrop.className = "celebrate-backdrop";
+
+  const card = document.createElement("div");
+  card.className = "celebrate-card";
+
+  const title = document.createElement("div");
+  title.className = "celebrate-title";
+  title.textContent = "Timer still running?";
+
+  const sub = document.createElement("div");
+  sub.className = "celebrate-sub";
+  sub.textContent =
+    `We detected the timer has been running for about ${formatHMS(elapsedMs)}. ` +
+    `If you forgot to stop it, you can discard that time or stop and keep it.`;
+
+  const actions = document.createElement("div");
+  actions.className = "celebrate-actions";
+  actions.style.gap = "10px";
+
+  const keepBtn = document.createElement("button");
+  keepBtn.type = "button";
+  keepBtn.className = "celebrate-btn";
+  keepBtn.textContent = "Keep counting";
+
+  const stopKeepBtn = document.createElement("button");
+  stopKeepBtn.type = "button";
+  stopKeepBtn.className = "celebrate-btn";
+  stopKeepBtn.textContent = "Stop & keep time";
+
+  const discardBtn = document.createElement("button");
+  discardBtn.type = "button";
+  discardBtn.className = "celebrate-btn";
+  discardBtn.textContent = "Discard session";
+
+  actions.appendChild(keepBtn);
+  actions.appendChild(stopKeepBtn);
+  actions.appendChild(discardBtn);
+
+  card.appendChild(title);
+  card.appendChild(sub);
+  card.appendChild(actions);
+
+  overlay.appendChild(backdrop);
+  overlay.appendChild(card);
+  document.body.appendChild(overlay);
+
+  const close = () => overlay.remove();
+
+  backdrop.addEventListener("click", close);
+
+  keepBtn.addEventListener("click", () => {
+    // Keep running: do nothing besides close.
+    close();
+  });
+
+  stopKeepBtn.addEventListener("click", () => {
+    // Stop timer and keep accumulated time
+    stopTimer();
+    close();
+  });
+
+  discardBtn.addEventListener("click", () => {
+    // Reset today's timer and totals
+    resetToday();
+    close();
+  });
+}
+
+/* ======================================================
+   GRAPH (LAST 14 DAYS)
+   - 14 bars always
+   - day number under every bar (no month/year)
+   - minutes above bars
+   - bar color comes from CSS var --graphBar
+   ====================================================== */
 
 function drawGraph(canvas, totals, days = 14) {
   if (!canvas) return;
+
   const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+
+  // Resolve brand colors from CSS variables
+  const rootStyle = getComputedStyle(document.documentElement);
+  const barColor = (rootStyle.getPropertyValue("--graphBar") || "#7DB8FF").trim();
+  const textColor = (rootStyle.getPropertyValue("--graphText") || "rgba(11,31,59,0.88)").trim();
+  const axisColor = (rootStyle.getPropertyValue("--graphAxis") || "rgba(11,31,59,0.18)").trim();
+
+  // Proper DPR sizing (prevents blurry canvas)
   const rect = canvas.getBoundingClientRect();
+  // If the canvas is not visible yet (width/height 0), skip this draw.
+  // It will render on the next tick / resize.
+  if (!rect.width || !rect.height) return;
+
   const dpr = window.devicePixelRatio || 1;
   canvas.width = Math.floor(rect.width * dpr);
   canvas.height = Math.floor(rect.height * dpr);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-  const todayKey = toDateKey(new Date());
-  const keys = [];
-  for (let i = days - 1; i >= 0; i--) {
-    keys.push(addDaysKey(todayKey, -i));
-  }
-
-  const vals = keys.map(k => (typeof totals[k] === "number" ? totals[k] : 0) / 3600000); // hours
-  const max = Math.max(0.5, ...vals);
 
   const W = rect.width;
   const H = rect.height;
 
   ctx.clearRect(0, 0, W, H);
 
-  const padX = 8;
-  const padY = 10;
-  const innerW = W - padX * 2;
-  const innerH = H - padY * 2;
+  // Build keys: oldest -> newest (bars start from left)
+  const todayKey = toDateKey(new Date());
+  const keys = [];
+  for (let i = days - 1; i >= 0; i--) keys.push(addDaysKey(todayKey, -i));
 
-  const barGap = 6;
-  const barW = Math.max(6, (innerW - barGap * (days - 1)) / days);
-
-  // baseline
-  ctx.globalAlpha = 0.4;
-  ctx.fillRect(padX, padY + innerH, innerW, 1);
-  ctx.globalAlpha = 1;
-
-  vals.forEach((v, i) => {
-    const h = (v / max) * innerH;
-    const x = padX + i * (barW + barGap);
-    const y = padY + (innerH - h);
-    ctx.fillRect(x, y, barW, h);
+  // Convert totals -> minutes (labels) and hours (scaling)
+  const minsArr = keys.map((k) => {
+    const ms = (typeof totals[k] === "number" ? totals[k] : 0);
+    return Math.max(0, Math.round(ms / 60000));
   });
+  const hoursArr = minsArr.map((m) => m / 60);
+
+  const max = Math.max(0.5, ...hoursArr);
+
+  // Layout paddings
+  const padL = 8;
+  const padR = 8;
+  const padTop = 18; // room for minutes labels
+  const padBot = 18; // room for day numbers
+
+  const innerW = W - padL - padR;
+  const innerH = H - padTop - padBot;
+
+  // Baseline
+  ctx.fillStyle = axisColor;
+  ctx.fillRect(padL, padTop + innerH, innerW, 1);
+
+  // Bar sizing: slimmer bars to fit 14 day labels
+  const gap = 5;
+  const barW = Math.max(6, Math.floor((innerW - gap * (days - 1)) / days));
+
+  // Text defaults
+  ctx.textAlign = "center";
+  ctx.textBaseline = "alphabetic";
+
+  for (let i = 0; i < days; i++) {
+    const hourVal = hoursArr[i];
+    const minsVal = minsArr[i];
+
+    const h = (hourVal / max) * innerH;
+    const x = padL + i * (barW + gap);
+    const y = padTop + (innerH - h);
+
+    // Bar
+    ctx.fillStyle = barColor;
+    ctx.fillRect(x, y, barW, h);
+
+    // Minutes label above bar (only if > 0)
+    if (minsVal > 0) {
+      ctx.fillStyle = textColor;
+      ctx.font = "700 12px system-ui, -apple-system, Segoe UI, Roboto, Arial";
+      ctx.fillText(`${minsVal}m`, x + barW / 2, Math.max(12, y - 6));
+    }
+
+    // Day number label at bottom
+    const d = fromDateKey(keys[i]);
+    ctx.fillStyle = textColor;
+    ctx.font = "600 11px system-ui, -apple-system, Segoe UI, Roboto, Arial";
+    ctx.fillText(String(d.getDate()), x + barW / 2, padTop + innerH + 14);
+  }
 }
 
 /* ======================================================
-   UI references (existing)
+   UI REFERENCES
    ====================================================== */
 
 const streakEl = document.getElementById("streak");
 const statusEl = document.getElementById("status");
 const tipEl = document.getElementById("tip");
 
+const disciplineEl = document.getElementById("disciplineScore");
+
+/**
+ * Renders the Discipline Score in the topbar.
+ * - Reads the value from storage via data.js
+ * - Pure UI function: no state mutation
+ * - Safe to call on every render
+ */
+function renderDisciplineScore() {
+  if (!disciplineEl) return;
+  disciplineEl.textContent = String(getDisciplineScore());
+}
+
+
+// Manual check-in elements remain in DOM (hidden by CSS)
 const checkInBtn = document.getElementById("checkInBtn");
 const undoBtn = document.getElementById("undoBtn");
+
 const resetLink = document.getElementById("resetLink");
 
 const goalMinusBtn = document.getElementById("goalMinusBtn");
 const goalPlusBtn = document.getElementById("goalPlusBtn");
-const goalMinsVal = document.getElementById("goalMinsVal");
 
-const planDaysRow = document.getElementById("planDaysRow");
 const editPlanBtn = document.getElementById("editPlanBtn");
 
 const startDateEl = document.getElementById("startDate");
 const lastDateEl = document.getElementById("lastDate");
-
-const badgesListEl = document.getElementById("badgesList");
 
 const calendarEl = document.getElementById("calendar");
 const monthLabelEl = document.getElementById("monthLabel");
 const prevMonthBtn = document.getElementById("prevMonthBtn");
 const nextMonthBtn = document.getElementById("nextMonthBtn");
 
+
 /* ======================================================
-   Calendar rendering (unchanged)
+   CALENDAR RENDERING
    ====================================================== */
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -746,23 +760,22 @@ function renderCalendar(viewDate, checkins) {
   monthLabelEl.textContent = viewDate.toLocaleDateString(undefined, { month: "long", year: "numeric" });
 }
 
-
 /* ======================================================
-   Main render (updated)
+   MAIN RENDER
    ====================================================== */
 
 function render(state, checkins, viewDate) {
-
   const today = toDateKey(new Date());
   const checkedInToday = checkins.includes(today);
 
+  // Topbar
   if (streakEl) streakEl.textContent = String(state.streak);
+  if (statusEl) statusEl.textContent = checkedInToday ? "Completed today" : "Not completed today";
 
-  if (statusEl) {
-    statusEl.textContent = checkedInToday ? "Completed today" : "Not completed today";
-  }
+  renderDisciplineScore();
 
-  // Manual button becomes optional (timer is primary)
+
+  // Fallback buttons (even though hidden)
   if (checkInBtn) checkInBtn.disabled = checkedInToday;
   if (undoBtn) undoBtn.disabled = !checkedInToday;
 
@@ -770,13 +783,12 @@ function render(state, checkins, viewDate) {
   if (startDateEl) startDateEl.textContent = formatDateKey(startKey);
   if (lastDateEl) lastDateEl.textContent = formatDateKey(state.lastCheckIn);
 
-  // Tip based on timer progress + goal
+  // Tip
   const goalMin = getGoalMinutes();
   const goalMs = goalMin * 60 * 1000;
   const todayMs = getTodayTotalMs();
   const remainingMs = Math.max(0, goalMs - todayMs);
 
-  // Keep goal number in sync everywhere (dashboard + timer badge)
   renderGoalMinutes();
 
   if (tipEl) {
@@ -791,7 +803,7 @@ function render(state, checkins, viewDate) {
     }
   }
 
-  // Achievements (replaces badges)
+  // Achievements (card grid)
   renderAchievements(state.streak);
 
   // Calendar
@@ -800,11 +812,12 @@ function render(state, checkins, viewDate) {
   // Plan pills
   renderPlanDays(getPlan().studyDays);
 
-  // Timer UI state
+  // Timer UI
   const timerDisplay = document.getElementById("timerDisplay");
   const startBtn = document.getElementById("startTimerBtn");
   const pauseBtn = document.getElementById("pauseTimerBtn");
   const stopBtn = document.getElementById("stopTimerBtn");
+  const resetTodayBtn = document.getElementById("resetTodayBtn");
 
   if (timerDisplay) timerDisplay.textContent = formatHMS(todayMs);
 
@@ -813,6 +826,7 @@ function render(state, checkins, viewDate) {
   if (pauseBtn) pauseBtn.disabled = !ts.isRunning;
   if (pauseBtn) pauseBtn.textContent = ts.isRunning && ts.isPaused ? "Resume" : "Pause";
   if (stopBtn) stopBtn.disabled = !ts.isRunning && todayMs === 0;
+  if (resetTodayBtn) resetTodayBtn.disabled = (!ts.isRunning && todayMs === 0);
 
   // Freeze UI
   const freezeToggle = document.getElementById("freezeToggle");
@@ -828,124 +842,91 @@ function render(state, checkins, viewDate) {
     }
   }
 
-  // Graph
+  // Graph (under Calendar)
   const graph = document.getElementById("studyGraph");
   drawGraph(graph, getDailyTotals(), 14);
 
-  // Celebration check (only when crossing milestone)
-  // (Called elsewhere on completion too, but safe here.)
+  // Only triggers a modal when a new milestone is reached
   checkAndCelebrateNewAchievements(state.streak);
 }
 
 /* ======================================================
-   Actions (manual check-in kept as fallback)
+   ACHIEVEMENTS RENDER + CELEBRATION
    ====================================================== */
 
-function checkIn() {
-  const today = toDateKey(new Date());
-  const checkins = getCheckins();
-  if (checkins.includes(today)) return;
+/**
+ * Renders achievement badges into #badgesList.
+ *
+ * Visual intent:
+ * - Badge icon is the primary element
+ * - Title and status are secondary
+ * - Locked badges are visually muted
+ *
+ * Input:
+ * - streak: current computed streak length
+ */
+function renderAchievements(streak) {
+  const badgesListEl = document.getElementById("badgesList");
+  if (!badgesListEl) return;
 
-  checkins.push(today);
-  setCheckins(checkins);
+  badgesListEl.innerHTML = "";
 
-  const newState = stateFromCheckins(checkins);
-  setStreakState(newState);
+  const grid = document.createElement("div");
+  grid.className = "ach-grid";
 
-  showToast("Checked in for today.");
-  checkAndCelebrateNewAchievements(newState.streak);
+  for (const a of ACHIEVEMENTS) {
+    const earned = streak >= a.days;
 
-  render(newState, checkins, calendarViewDate);
+    const card = document.createElement("div");
+    card.className = earned ? "ach-card" : "ach-card locked";
+
+    // Badge icon (inline SVG)
+    const icon = document.createElement("div");
+    icon.className = "ach-icon";
+    icon.innerHTML = badgeSvg(a.days, earned);
+
+    // Title
+    const title = document.createElement("div");
+    title.className = "ach-title";
+    title.textContent = a.title;
+
+    // Status chip
+    const status = document.createElement("div");
+    status.className = earned ? "ach-status earned" : "ach-status";
+    status.textContent = earned ? "Unlocked" : "Locked";
+
+    // Subtitle
+    const sub = document.createElement("div");
+    sub.className = "ach-sub";
+    sub.textContent = earned ? a.subtitle : "Complete more days to unlock.";
+
+    card.appendChild(icon);
+    card.appendChild(title);
+    card.appendChild(status);
+    card.appendChild(sub);
+
+    grid.appendChild(card);
+  }
+
+  badgesListEl.appendChild(grid);
 }
 
-function undoToday() {
-  const today = toDateKey(new Date());
-  const checkins = getCheckins();
-  if (!checkins.includes(today)) return;
 
-  const updatedCheckins = checkins.filter((d) => d !== today);
-  setCheckins(updatedCheckins);
-
-  const newState = stateFromCheckins(updatedCheckins);
-  setStreakState(newState);
-
-  showToast("Removed today’s completion.");
-  render(newState, updatedCheckins, calendarViewDate);
-}
-
-function resetAll() {
-  // data.js clearAll already clears streak/goal/checkins + new keys
-  clearAll();
-
-  const emptyState = { streak: 0, lastCheckIn: null };
-  const goal = 20;
-
-  setGoalMinutes(goal);
-  renderGoalMinutes();
-
-  render(emptyState, [], calendarViewDate);
-}
-
-
-/* ======================================================
-   Month navigation (already fixed)
-   ====================================================== */
-
-let calendarViewDate = new Date();
-
-function prevMonth() {
-  calendarViewDate = new Date(
-    calendarViewDate.getFullYear(),
-    calendarViewDate.getMonth() - 1,
-    1
-  );
-
-  const checkins = getCheckins();
-  const state = stateFromCheckins(checkins);
-
-  setStreakState(state);
-  render(state, checkins, calendarViewDate);
-}
-
-function nextMonth() {
-  calendarViewDate = new Date(
-    calendarViewDate.getFullYear(),
-    calendarViewDate.getMonth() + 1,
-    1
-  );
-
-  const checkins = getCheckins();
-  const state = stateFromCheckins(checkins);
-
-  setStreakState(state);
-  render(state, checkins, calendarViewDate);
+function checkAndCelebrateNewAchievements(streak) {
+  const earned = new Set(getEarnedAchievements());
+  for (const a of ACHIEVEMENTS) {
+    if (streak >= a.days && !earned.has(a.id)) {
+      earned.add(a.id);
+      setEarnedAchievements([...earned]);
+      playSound("achievement");
+      showToast(`Achievement unlocked: ${a.title}`, { durationMs: 5000 });
+      break; // one at a time
+    }
+  }
 }
 
 /* ======================================================
-   Dashboard: minutes helpers
-   ====================================================== */
-
-function renderGoalMinutes() {
-  const value = String(getGoalMinutes());
-
-  // Dashboard goal number
-  const el = document.getElementById("goalMinsVal");
-  if (el) el.textContent = value;
-
-  // Timer header goal (inline span)
-  const inline = document.getElementById("goalMinsValInline");
-  if (inline) inline.textContent = value;
-}
-
-function setGoalMinutesStep(newMinutes) {
-  const v = Math.max(5, Math.min(300, newMinutes));
-  setGoalMinutes(v);
-  renderGoalMinutes();
-  render(getDerivedState(), getCheckins(), calendarViewDate);
-}
-
-/* ======================================================
-   Plan day pills + edit
+   PLAN DAY PILLS + EDIT
    ====================================================== */
 
 function renderPlanDays(studyDays) {
@@ -1019,7 +1000,30 @@ function editPlanDays() {
 }
 
 /* ======================================================
-   Timer controls
+   GOAL MINUTES HELPERS
+   ====================================================== */
+
+function renderGoalMinutes() {
+  const value = String(getGoalMinutes());
+
+  // Dashboard goal number
+  const el = document.getElementById("goalMinsVal");
+  if (el) el.textContent = value;
+
+  // Timer header goal (inline span)
+  const inline = document.getElementById("goalMinsValInline");
+  if (inline) inline.textContent = value;
+}
+
+function setGoalMinutesStep(newMinutes) {
+  const v = Math.max(5, Math.min(300, newMinutes));
+  setGoalMinutes(v);
+  renderGoalMinutes();
+  render(getDerivedState(), getCheckins(), calendarViewDate);
+}
+
+/* ======================================================
+   TIMER CONTROLS
    ====================================================== */
 
 function startTimer() {
@@ -1028,13 +1032,12 @@ function startTimer() {
   if (ts.isRunning && !ts.isPaused) return;
 
   const now = Date.now();
-
-  // start or resume
   const next = {
     ...ts,
     isRunning: true,
     isPaused: false,
-    startedAt: now
+    startedAt: now,
+    lastSeenAt: now
   };
 
   setTimerState(next);
@@ -1050,29 +1053,30 @@ function pauseOrResumeTimer() {
   const now = Date.now();
 
   if (!ts.isPaused) {
-    // pause
-    const accumulated = ts.accumulatedMs + (ts.startedAt ? (now - ts.startedAt) : 0);
+    // Pause: add elapsed to accumulated
+    const accumulated = (ts.accumulatedMs || 0) + (ts.startedAt ? (now - ts.startedAt) : 0);
     const next = {
       ...ts,
       isPaused: true,
       startedAt: null,
-      accumulatedMs: accumulated
+      accumulatedMs: accumulated,
+      lastSeenAt: now
     };
     setTimerState(next);
     persistTodayTotalMs(accumulated);
     showToast("Paused.");
   } else {
-    // resume
+    // Resume
     const next = {
       ...ts,
       isRunning: true,
       isPaused: false,
-      startedAt: now
+      startedAt: now,
+      lastSeenAt: now
     };
     setTimerState(next);
     showToast("Resumed.");
   }
-
 
   render(getDerivedState(), getCheckins(), calendarViewDate);
 }
@@ -1082,7 +1086,7 @@ function stopTimer() {
   const ts = getTimerState();
   const now = Date.now();
 
-  let accumulated = ts.accumulatedMs;
+  let accumulated = ts.accumulatedMs || 0;
   if (ts.isRunning && !ts.isPaused && ts.startedAt) {
     accumulated += (now - ts.startedAt);
   }
@@ -1092,7 +1096,8 @@ function stopTimer() {
     isRunning: false,
     isPaused: false,
     startedAt: null,
-    accumulatedMs: accumulated
+    accumulatedMs: accumulated,
+    lastSeenAt: now
   };
 
   setTimerState(next);
@@ -1103,7 +1108,39 @@ function stopTimer() {
   render(getDerivedState(), getCheckins(), calendarViewDate);
 }
 
+/**
+ * Reset only today's timer and today's graph total.
+ * Does not touch check-in history or streak history.
+ */
+function resetToday() {
+  ensureTimerForToday();
+  const todayKey = toDateKey(new Date());
+
+  setTimerState({
+    dateKey: todayKey,
+    isRunning: false,
+    isPaused: false,
+    startedAt: null,
+    accumulatedMs: 0,
+    lastSeenAt: Date.now()
+  });
+
+  const totals = getDailyTotals();
+  totals[todayKey] = 0;
+  setDailyTotals(totals);
+
+  showToast("Reset today.");
+  render(getDerivedState(), getCheckins(), calendarViewDate);
+}
+
 let timerIntervalId = null;
+
+/**
+ * Live loop:
+ * - Updates display every tick
+ * - Persists totals while running
+ * - Auto-completes when goal is reached
+ */
 function startTimerLoop() {
   if (timerIntervalId) return;
 
@@ -1111,32 +1148,33 @@ function startTimerLoop() {
     ensureTimerForToday();
     const ts = getTimerState();
 
-    // Always compute "current ms" (even when paused/stopped)
     let ms = ts.accumulatedMs || 0;
+
     if (ts.isRunning && !ts.isPaused && ts.startedAt) {
       ms = ms + (Date.now() - ts.startedAt);
 
-      // Only persist while actively running
+      // Persist while actively running so graph survives reloads
       persistTodayTotalMs(ms);
 
-      // Auto-complete only while actively running
+      // Auto complete while actively running
       completeTodayIfGoalReached();
+
+      // Record lastSeenAt for diagnostics / future features
+      setTimerState({ ...ts, lastSeenAt: Date.now() });
     }
 
-    // Update UI lightly (every tick)
+    // Update timer UI text
     const display = document.getElementById("timerDisplay");
     if (display) display.textContent = formatHMS(ms);
 
-    // Graph: update less often (optional performance improvement)
-    // Keep every tick if you want, but 1s is enough.
+    // Update graph (small canvas; safe to redraw frequently)
     const graph = document.getElementById("studyGraph");
     if (graph) drawGraph(graph, getDailyTotals(), 14);
   }, 500);
 }
 
-
 /* ======================================================
-   Freeze toggle control
+   FREEZE TOGGLE CONTROL
    ====================================================== */
 
 function toggleFreeze(isOn) {
@@ -1171,7 +1209,7 @@ function toggleFreeze(isOn) {
     showToast("Streak resumed.");
   }
 
-  // Recompute state immediately (freeze affects computeStreak)
+  // Freeze affects streak computation
   const checkins = getCheckins();
   const state = stateFromCheckins(checkins);
   setStreakState(state);
@@ -1179,45 +1217,58 @@ function toggleFreeze(isOn) {
 }
 
 /* ======================================================
-   Wiring + init
+   RESET ALL (NUCLEAR RESET)
    ====================================================== */
 
-// Show saved daily minutes when the page loads (safe even before UI exists)
-renderGoalMinutes();
+function resetAll() {
+  clearAll();
 
-goalMinusBtn?.addEventListener("click", () => setGoalMinutesStep(getGoalMinutes() - 5));
-goalPlusBtn?.addEventListener("click", () => setGoalMinutesStep(getGoalMinutes() + 5));
+  const emptyState = { streak: 0, lastCheckIn: null };
 
-editPlanBtn?.addEventListener("click", editPlanDays);
+  // Re-establish a sensible default goal after wiping progress
+  setGoalMinutes(20);
+  renderGoalMinutes();
 
-checkInBtn?.addEventListener("click", checkIn);
-undoBtn?.addEventListener("click", undoToday);
-
-resetLink?.addEventListener("click", (e) => {
-  e.preventDefault();
-  resetAll();
-});
-
-prevMonthBtn?.addEventListener("click", prevMonth);
-nextMonthBtn?.addEventListener("click", () => {
-  if (nextMonthBtn.disabled) return;
-  nextMonth();
-});
-
-function wireTimerButtons() {
-  const startBtn = document.getElementById("startTimerBtn");
-  const pauseBtn = document.getElementById("pauseTimerBtn");
-  const stopBtn = document.getElementById("stopTimerBtn");
-  const freezeToggle = document.getElementById("freezeToggle");
-
-  startBtn?.addEventListener("click", startTimer);
-  pauseBtn?.addEventListener("click", pauseOrResumeTimer);
-  stopBtn?.addEventListener("click", stopTimer);
-
-  freezeToggle?.addEventListener("change", (e) => {
-    toggleFreeze(!!e.target.checked);
-  });
+  render(emptyState, [], calendarViewDate);
 }
+
+/* ======================================================
+   MONTH NAVIGATION
+   ====================================================== */
+
+let calendarViewDate = new Date();
+
+function prevMonth() {
+  calendarViewDate = new Date(
+    calendarViewDate.getFullYear(),
+    calendarViewDate.getMonth() - 1,
+    1
+  );
+
+  const checkins = getCheckins();
+  const state = stateFromCheckins(checkins);
+
+  setStreakState(state);
+  render(state, checkins, calendarViewDate);
+}
+
+function nextMonth() {
+  calendarViewDate = new Date(
+    calendarViewDate.getFullYear(),
+    calendarViewDate.getMonth() + 1,
+    1
+  );
+
+  const checkins = getCheckins();
+  const state = stateFromCheckins(checkins);
+
+  setStreakState(state);
+  render(state, checkins, calendarViewDate);
+}
+
+/* ======================================================
+   SOUND TOGGLE
+   ====================================================== */
 
 function wireSoundToggle() {
   const soundToggle = document.getElementById("soundToggle");
@@ -1234,20 +1285,132 @@ function wireSoundToggle() {
 }
 
 /* ======================================================
-   BOOT APP (shared startup logic)
+   WIRING
    ====================================================== */
+
+function wireTimerButtons() {
+  document.getElementById("startTimerBtn")?.addEventListener("click", startTimer);
+  document.getElementById("pauseTimerBtn")?.addEventListener("click", pauseOrResumeTimer);
+  document.getElementById("stopTimerBtn")?.addEventListener("click", stopTimer);
+  document.getElementById("resetTodayBtn")?.addEventListener("click", resetToday);
+
+  const freezeToggle = document.getElementById("freezeToggle");
+  freezeToggle?.addEventListener("change", (e) => toggleFreeze(!!e.target.checked));
+}
+
+function wireStaticButtons() {
+  goalMinusBtn?.addEventListener("click", () => setGoalMinutesStep(getGoalMinutes() - 5));
+  goalPlusBtn?.addEventListener("click", () => setGoalMinutesStep(getGoalMinutes() + 5));
+
+  editPlanBtn?.addEventListener("click", editPlanDays);
+
+  // Manual fallback (hidden by CSS)
+  checkInBtn?.addEventListener("click", () => {
+    const today = toDateKey(new Date());
+    const checkins = getCheckins();
+    if (checkins.includes(today)) return;
+
+    checkins.push(today);
+    setCheckins(checkins);
+
+    const newState = stateFromCheckins(checkins);
+    setStreakState(newState);
+
+    showToast("Checked in for today.");
+    checkAndCelebrateNewAchievements(newState.streak);
+    render(newState, checkins, calendarViewDate);
+  });
+
+  undoBtn?.addEventListener("click", () => {
+    const today = toDateKey(new Date());
+    const checkins = getCheckins();
+    if (!checkins.includes(today)) return;
+
+    const updated = checkins.filter((d) => d !== today);
+    setCheckins(updated);
+
+    const newState = stateFromCheckins(updated);
+    setStreakState(newState);
+
+    showToast("Removed today’s completion.");
+    render(newState, updated, calendarViewDate);
+  });
+
+  resetLink?.addEventListener("click", (e) => {
+    e.preventDefault();
+    resetAll();
+  });
+
+  prevMonthBtn?.addEventListener("click", prevMonth);
+  nextMonthBtn?.addEventListener("click", nextMonth);
+
+  // Keep graph crisp on resize
+  window.addEventListener("resize", () => {
+    const graph = document.getElementById("studyGraph");
+    if (graph) drawGraph(graph, getDailyTotals(), 14);
+  });
+}
+
+/* ======================================================
+   BOOT APP
+   ====================================================== */
+
 function bootApp() {
   showApp();
 
-  // Align timer state with today's date BEFORE any loop/UI reads it
-  ensureTimerForToday();
+  // Initialize Discipline Score (defaults to 100 if missing)
+  ensureDisciplineScore();
 
-  // Wire UI events (timer + sound)
+  // Wire UI (safe to call once on boot)
+  wireStaticButtons();
   wireTimerButtons();
   wireSoundToggle();
 
-  // Start live updates
+  // ======================================================
+  // Reset all data (danger action)
+  // - Triggered only from the bottom "Reset all data" button
+  // - Requires explicit user confirmation
+  // - Preserves Discipline score by design
+  // ======================================================
+  const resetBtn = document.getElementById("resetAllBtn");
+
+  if (resetBtn) {
+    resetBtn.addEventListener("click", () => {
+
+      // Final safety check before destructive action
+      const ok = window.confirm(
+        "Reset all data?\n\n" +
+        "This will clear:\n" +
+        "- Streak\n" +
+        "- Check-ins & calendar history\n" +
+        "- Goal & schedule settings\n\n" +
+        "Discipline score will NOT be cleared."
+      );
+
+      // User canceled → do nothing
+      if (!ok) return;
+
+      // Preserve discipline score across reset
+      const discipline = getDisciplineScore();
+
+      // Clear all stored progress and settings
+      clearAll();
+
+      // Restore preserved discipline value
+      setDisciplineScore(discipline);
+
+      // Hard reload to guarantee clean state
+      location.reload();
+    });
+  }
+
+
+  // Align timer day and start loop
+  ensureTimerForToday();
   startTimerLoop();
+
+  // Detect accidental long-running timer from previous session
+  maybeShowTimerRecovery();
 
   // Restore existing app state
   const checkins = getCheckins();
@@ -1262,10 +1425,13 @@ function bootApp() {
   render(state, checkins, calendarViewDate);
 }
 
-
 /* ======================================================
    APP ENTRY POINT
    ====================================================== */
+
+// Show saved goal minutes early (safe even before app UI is visible)
+renderGoalMinutes();
+
 (function init() {
   const settings = loadSettings();
 
@@ -1276,4 +1442,3 @@ function bootApp() {
 
   bootApp();
 })();
-

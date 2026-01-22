@@ -1,463 +1,756 @@
-:root{
-  /* High-Prestige Study Palette */
-  --bg: #F7F6F2;        /* warm off-white */
+/* =========================================================
+   Rankday — styles.css (clean build)
+   Purpose:
+   - Desktop: clean 2-column layout, consistent spacing.
+   - Mobile: compact topbar, controlled typography, no overflow,
+     stable grids, predictable button sizing.
+   Rules:
+   - No duplicate selectors.
+   - No conflicting “override at bottom” hacks.
+   ========================================================= */
+
+/* =========================================================
+   1) Theme tokens
+   ========================================================= */
+:root {
+  --bg: #F7F6F2;
   --card: #ffffff;
-  --card2:#ffffff;
+  --card2: #ffffff;
 
-  --text:#2B2B2B;       /* charcoal */
-  --muted:#5B5B5B;      /* readable muted */
-  --line: rgba(43,43,43,0.14);
+  --text: #2B2B2B;
+  --muted: #5B5B5B;
+  --line: rgba(43, 43, 43, 0.14);
 
-  --navy:#0B1F3B;       /* main color */
-  --green:#1F3D2B;      /* secondary */
-  --gold:#C9A24D;       /* accent */
+  --navy: #0B1F3B;
+  --green: #1F3D2B;
+  --gold: #C9A24D;
+
+  /* Graph bar color */
+  --graphBar: #7EC3FF;
 }
 
+/* =========================================================
+   2) Base / layout safety
+   ========================================================= */
+* {
+  box-sizing: border-box;
+}
 
+html,
+body {
+  width: 100%;
+  overflow-x: hidden;
+  /* prevents accidental horizontal scroll */
+}
 
-*{ box-sizing:border-box; }
-
-body{
-  margin:0;
+body {
+  margin: 0;
   font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial;
   background:
-    radial-gradient(1200px 600px at 15% 10%, rgba(11,31,59,0.06), transparent 55%),
-    radial-gradient(900px 500px at 85% 0%, rgba(201,162,77,0.08), transparent 50%),
+    radial-gradient(1200px 600px at 15% 10%, rgba(11, 31, 59, 0.06), transparent 55%),
+    radial-gradient(900px 500px at 85% 0%, rgba(201, 162, 77, 0.08), transparent 50%),
     var(--bg);
   color: var(--text);
 }
 
-a{ color: inherit; }
+a {
+  color: inherit;
+}
 
-.topbar{
+.hidden {
+  display: none !important;
+}
+
+/* =========================================================
+   3) Topbar (sticky)
+   ========================================================= */
+.topbar {
   position: sticky;
-  top:0;
-  z-index:10;
-  display:flex;
-  justify-content:space-between;
-  align-items:center;
+  top: 0;
+  z-index: 10;
+
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+
   padding: 14px 18px;
-  border-bottom:1px solid var(--line);
-  background: rgba(247,246,242,0.88);
+  border-bottom: 1px solid var(--line);
+  background: rgba(247, 246, 242, 0.88);
   backdrop-filter: blur(10px);
 }
 
-.brand{
-  display:flex;
+.brand {
+  display: flex;
   gap: 12px;
-  align-items:center;
+  align-items: center;
+  min-width: 0;
+
+  /* Allow brand to consume available space so title is not truncated */
+  flex: 1 1 auto;
 }
 
-.logo{
+.logo {
   width: 38px;
   height: 38px;
   border-radius: 12px;
-  display:flex;
-  align-items:center;
-  justify-content:center;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
   color: var(--navy);
-  background: rgba(11,31,59,0.08);
-  border: 1px solid rgba(201,162,77,0.55);
+  background: rgba(11, 31, 59, 0.08);
+  border: 1px solid rgba(201, 162, 77, 0.55);
+
+  flex: 0 0 auto;
 }
 
-.brand-name{
+.brand-text {
+  min-width: 0;
+}
+
+.brand-name {
   font-weight: 800;
   letter-spacing: 0.2px;
   color: var(--navy);
+
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 220px;
 }
 
-.brand-sub{
+.brand-sub {
   font-size: 12px;
   color: var(--muted);
   margin-top: 2px;
+
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 220px;
 }
 
-.link{
-  text-decoration:none;
+.topbar-right {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+
+  /* CRITICAL: prevents phantom vertical space */
+  flex-wrap: nowrap;
+
+  /* Safe: allows children to shrink naturally */
+  min-width: 0;
+}
+
+.topbar-streak {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+
+  padding: 6px 10px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: rgba(11, 31, 59, 0.04);
+
+  white-space: nowrap;
+}
+
+.topbar-streak-label {
+  font-size: 12px;
   color: var(--muted);
+  font-weight: 700;
+}
+
+.topbar-streak-value {
+  font-size: 20px;
+  font-weight: 900;
+  color: var(--navy);
+  line-height: 1;
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+
+  padding: 7px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  color: var(--navy);
+  background: rgba(11, 31, 59, 0.04);
+
+  white-space: nowrap;
+}
+
+.link {
+  text-decoration: none;
+  color: var(--muted);
+
   border: 1px solid var(--line);
   padding: 8px 12px;
   border-radius: 10px;
+
+  white-space: nowrap;
 }
 
-.link:hover{
-  border-color: rgba(255,255,255,0.22);
+.link:hover {
+  border-color: rgba(201, 162, 77, 0.75);
 }
 
-.container{
+/* =========================================================
+   4) Main container + cards
+   ========================================================= */
+.container {
   max-width: 1100px;
   margin: 22px auto;
   padding: 0 16px;
 }
 
-.card{
+.card {
   background: var(--card);
   border: 1px solid var(--line);
   border-radius: 18px;
   padding: 18px;
-  box-shadow: 0 12px 30px rgba(43,43,43,0.10);
+  box-shadow: 0 12px 30px rgba(43, 43, 43, 0.10);
 }
 
-.title{
+.title {
   margin: 0 0 6px;
   font-size: 28px;
   letter-spacing: -0.3px;
   color: var(--navy);
 }
 
-.subtitle{
+.subtitle {
   margin: 0 0 18px;
   color: var(--muted);
 }
 
-.grid{
-  display:grid;
+/* Desktop 2-column, mobile 1-column */
+.grid {
+  display: grid;
   grid-template-columns: 1.1fr 0.9fr;
   gap: 14px;
+  align-items: start;
 }
 
-/* Graph should span full width below both columns */
-.graph{
-  grid-column: 1 / -1;
-}
-
-.graph-canvas{
-  width: 100%;
-  height: 160px;
-  display: block;
-  margin-top: 10px;
-}
-
-.panel{
+.panel {
   background: var(--card2);
   border: 1px solid var(--line);
   border-radius: 16px;
   padding: 14px;
+  min-width: 0;
+  /* stops grid children from overflowing */
 }
 
-
-.metric-label{
-  color: var(--muted);
-  font-size: 13px;
-}
-
-.metric-value{
-  font-size: 54px;
-  font-weight: 900;
-  margin: 6px 0 10px;
-  color: var(--navy);
-}
-
-.pill{
-  display:inline-flex;
-  align-items:center;
-  gap: 8px;
-  padding: 7px 10px;
-  border-radius: 999px;
-  border: 1px solid var(--line);
-  color: var(--navy);
-  background: rgba(11,31,59,0.04);
-}
-
-
-.goal{
-  margin-top: 12px;
-  display:flex;
-  align-items:center;
-  justify-content:space-between;
-  gap: 12px;
-  padding-top: 12px;
-  border-top: 1px dashed var(--line);
-}
-
-.goal label{
-  color: var(--muted);
-}
-
-.goal input{
-  width: 110px;
-  padding: 10px 10px;
-  border-radius: 12px;
-  border: 1px solid var(--line);
-  background: #fff;
-  color: var(--text);
-  outline: none;
-}
-
-.meta{
+.meta {
   margin-top: 12px;
   padding-top: 12px;
-  border-top: 1px dashed rgba(43,43,43,0.18);
+  border-top: 1px dashed rgba(43, 43, 43, 0.18);
+
   color: var(--muted);
   font-size: 13px;
-  display:grid;
+
+  display: grid;
   gap: 6px;
 }
 
-.meta-label{
+.meta-label {
   color: var(--navy);
   font-weight: 600;
 }
 
-.buttons{
+.tip {
   margin-top: 14px;
-  display:flex;
-  gap: 10px;
-  flex-wrap: wrap;
+  color: var(--muted);
 }
 
-button{
+/* =========================================================
+   5) Buttons (global defaults)
+   ========================================================= */
+button {
   padding: 11px 14px;
   border-radius: 12px;
-  border: 1px solid rgba(11,31,59,0.30);
-  background: rgba(11,31,59,0.08);
+  border: 1px solid rgba(11, 31, 59, 0.30);
+  background: rgba(11, 31, 59, 0.08);
   color: var(--navy);
   cursor: pointer;
   font-weight: 700;
 }
 
-button:hover{
-  border-color: rgba(201,162,77,0.75);
-  box-shadow: 0 8px 18px rgba(11,31,59,0.10);
+button:hover {
+  border-color: rgba(201, 162, 77, 0.75);
+  box-shadow: 0 8px 18px rgba(11, 31, 59, 0.10);
 }
 
-/* Prevent timer buttons from stretching full width */
-.timer-actions .btn-primary,
-.timer-actions .btn-secondary{
-  width: auto;
-}
-
-
-/* But do NOT apply the big hover shadow to the small utility buttons */
-.btn-small:hover,
-.btn-secondary:hover,
-.btn-primary:hover{
-  box-shadow: none;
-}
-
-
-button.secondary{
-  border-color: var(--line);
-  background: rgba(43,43,43,0.03);
-  color: var(--text);
-}
-
-button:disabled{
+button:disabled {
   opacity: 0.55;
   cursor: not-allowed;
 }
 
-.tip{
-  margin-top: 14px;
-  color: var(--muted);
+.btn-primary {
+  background: linear-gradient(135deg, rgba(11, 31, 59, 0.95), rgba(31, 61, 43, 0.92));
+  border: 1px solid rgba(11, 31, 59, 0.25);
+  color: #fff;
+  font-weight: 900;
 }
 
-/* Badges */
-.badges{
+.btn-primary:hover {
+  filter: brightness(1.05);
+  box-shadow: 0 12px 26px rgba(11, 31, 59, 0.18);
+}
+
+.btn-secondary {
+  border: 1px solid rgba(0, 0, 0, 0.15);
+  background: white;
+  border-radius: 12px;
+  padding: 10px 14px;
+}
+
+.btn-secondary:hover {
+  background: #f3f3f3;
+}
+
+/* =========================================================
+   6) Timer card
+   ========================================================= */
+.card-lite {
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 14px;
+  box-shadow: 0 10px 26px rgba(43, 43, 43, 0.08);
+}
+
+.section-title {
+  font-weight: 900;
+  color: var(--navy);
+  font-size: 14px;
+  letter-spacing: 0.2px;
+}
+
+.small {
+  font-size: 12px;
+}
+
+/* Timer head (base):
+   - Horizontal on desktop
+   - Wrap-safe on smaller widths
+   - Never overflows container */
+.timer-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  /* allows pills to wrap instead of overflowing */
+}
+
+/* Timer head pills:
+   - Prevents "Completed today" / Goal pills
+     from exceeding container width
+   - Required for mobile safety */
+.timer-head .pill {
+  max-width: 100%;
+}
+
+.pill.subtle {
+  background: rgba(201, 162, 77, 0.10);
+  border-color: rgba(201, 162, 77, 0.35);
+  color: var(--navy);
+  font-weight: 800;
+}
+
+.timer-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+
+.timer-display {
+  font-size: 36px;
+  font-weight: 950;
+  letter-spacing: 1px;
+  color: var(--navy);
+
+  padding: 10px 14px;
+  border-radius: 16px;
+  border: 1px solid rgba(11, 31, 59, 0.12);
+
+  background: radial-gradient(420px 120px at 30% 20%, rgba(11, 31, 59, 0.08), transparent 60%),
+    radial-gradient(340px 110px at 70% 0%, rgba(201, 162, 77, 0.12), transparent 55%),
+    rgba(255, 255, 255, 0.75);
+
+  min-width: 160px;
+  text-align: center;
+}
+
+.timer-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+}
+
+.freeze-row {
+  margin-top: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.freeze-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 700;
+  color: var(--navy);
+}
+
+.freeze-toggle input {
+  width: 42px;
+  height: 24px;
+  accent-color: var(--gold);
+}
+
+/* =========================================================
+   7) Goal controls + study days (onboarding + dashboard)
+   ========================================================= */
+.minutes-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 10px 0;
+}
+
+.btn-small {
+  min-width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  border: 1px solid rgba(0, 0, 0, 0.15);
+  background: white;
+  font-size: 20px;
+}
+
+.btn-small:hover {
+  background: #f3f3f3;
+}
+
+/* Day circle button */
+.day-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+
+  line-height: 1;
+  font-weight: 700;
+  border: 2px solid rgba(0, 0, 0, 0.20);
+  background: #fff;
+  color: #111;
+
+  padding: 0;
+  user-select: none;
+
+  flex: 0 0 auto;
+  /* prevents shrinking/cropping in scroll rows */
+}
+
+.day-btn.selected {
+  border-color: #6D28D9;
+  color: #6D28D9;
+}
+
+/* Onboarding days row: horizontal scroll when space is tight */
+.days-row {
+  display: flex;
+  gap: 10px;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: 6px;
+}
+
+.days-row::-webkit-scrollbar {
+  height: 6px;
+}
+
+/* Dashboard days row: horizontal scroll when space is tight */
+#planDaysRow {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: 6px;
+  scroll-snap-type: x proximity;
+}
+
+#planDaysRow .day-btn {
+  scroll-snap-align: start;
+}
+
+#planDaysRow::-webkit-scrollbar {
+  height: 6px;
+}
+
+.muted {
+  opacity: 0.7;
+  font-weight: 400;
+}
+
+.mt-14 {
+  margin-top: 14px;
+}
+
+.mt-10 {
+  margin-top: 10px;
+}
+
+/* =========================================================
+   8) Achievements section
+   ========================================================= */
+.badges {
   margin-top: 16px;
   padding-top: 12px;
   border-top: 1px solid var(--line);
 }
 
-.badges h2{
+.badges h2 {
   font-size: 14px;
   margin: 0 0 10px;
-  color: rgba(238,242,255,0.92);
+  color: var(--navy);
+  font-weight: 800;
 }
 
-.badges-list{
-  display:flex;
+/* Renderer injects .ach-grid inside #badgesList */
+#badgesList .ach-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+/* Stable card: no overflow, centered content */
+.ach-card {
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 14px 12px;
+  background: #fff;
+  box-shadow: 0 14px 30px rgba(43, 43, 43, 0.10);
+
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+
   gap: 10px;
-  flex-wrap: wrap;
+  min-height: 200px;
+  min-width: 0;
 }
 
-.badge{
-  padding: 7px 10px;
+.ach-card.locked {
+  opacity: 0.55;
+  filter: grayscale(0.35);
+}
+
+.ach-icon {
+  width: 84px;
+  height: 84px;
+  display: grid;
+  place-items: center;
+}
+
+.ach-title {
+  font-weight: 900;
+  color: var(--navy);
+  font-size: 14px;
+  line-height: 1.15;
+  margin: 0;
+}
+
+.ach-status {
+  border: 1px solid rgba(43, 43, 43, 0.18);
+  background: rgba(43, 43, 43, 0.04);
+  color: rgba(43, 43, 43, 0.70);
+
   border-radius: 999px;
-  border: 1px solid rgba(31,61,43,0.35);
-  background: rgba(31,61,43,0.08);
-  color: var(--text);
+  padding: 6px 10px;
+  font-size: 12px;
+  font-weight: 800;
+
+  white-space: nowrap;
 }
 
-.badge.locked{
-  border: 1px dashed rgba(43,43,43,0.22);
-  background: rgba(43,43,43,0.02);
+.ach-status.earned {
+  border-color: rgba(201, 162, 77, 0.55);
+  background: rgba(201, 162, 77, 0.14);
+  color: var(--navy);
+}
+
+.ach-sub {
   color: var(--muted);
+  font-size: 12px;
+  line-height: 1.25;
+  margin: 0;
 }
 
-/* Calendar */
-.calendar-header{
-  display:flex;
-  justify-content:space-between;
-  align-items:center;
+/* Desktop: 4 cards per row */
+@media (min-width: 900px) {
+  #badgesList .ach-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+/* =========================================================
+   9) Calendar
+   ========================================================= */
+.calendar-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
   gap: 10px;
   margin-bottom: 12px;
 }
 
-.calendar-title{
+.calendar-title {
   margin: 0;
   font-size: 14px;
-  color: rgba(238,242,255,0.92);
+  color: var(--navy);
+  font-weight: 800;
 }
 
-.calendar-controls{
-  display:flex;
-  align-items:center;
+.calendar-controls {
+  display: flex;
+  align-items: center;
   gap: 8px;
 }
 
-.iconbtn{
+.iconbtn {
   width: 34px;
   height: 34px;
   border-radius: 10px;
   border: 1px solid var(--line);
-  background: rgba(255,255,255,0.03);
+  background: rgba(255, 255, 255, 0.03);
   padding: 0;
   font-size: 18px;
   line-height: 34px;
 }
 
-.calendar-month{
+.calendar-month {
   min-width: 140px;
-  text-align:center;
-  color: var(--muted);
+  text-align: center;
+  color: var(--text);
   font-size: 13px;
+  font-weight: 700;
 }
 
-.calendar{
-  display:grid;
+.calendar {
+  display: grid;
   grid-template-columns: repeat(7, 1fr);
   gap: 8px;
 }
 
-.cal-head{
+.cal-head {
   color: var(--muted);
   font-size: 12px;
-  text-align:center;
+  text-align: center;
   padding: 6px 0;
 }
 
-
-.cal-day{
+.cal-day {
   border: 1px solid var(--line);
-  background: rgba(43,43,43,0.02);
+  background: rgba(43, 43, 43, 0.02);
   border-radius: 12px;
   min-height: 44px;
   padding: 8px 8px;
-  display:flex;
-  align-items:flex-start;
-  justify-content:space-between;
+
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+
   color: var(--text);
+  min-width: 0;
 }
 
-.cal-day.muted{
+.cal-day.muted {
   opacity: 0.45;
 }
 
-.cal-day.done{
-  border-color: rgba(31,61,43,0.45);
-  background: rgba(31,61,43,0.14);
+.cal-day.done {
+  border-color: rgba(31, 61, 43, 0.45);
+  background: rgba(31, 61, 43, 0.14);
 }
 
-.cal-day.today{
-  border-color: rgba(201,162,77,0.75);
-  box-shadow: 0 0 0 3px rgba(201,162,77,0.18) inset;
+.cal-day.today {
+  border-color: rgba(201, 162, 77, 0.75);
+  box-shadow: 0 0 0 3px rgba(201, 162, 77, 0.18) inset;
 }
 
-.day-num{
+.day-num {
   font-size: 12px;
   color: var(--text);
   font-weight: 600;
 }
 
-.calendar-legend{
-  display:flex;
+.calendar-legend {
+  display: flex;
   gap: 14px;
   margin-top: 10px;
   color: var(--muted);
   font-size: 12px;
 }
 
-.legend-item{
-  display:flex;
-  align-items:center;
+.legend-item {
+  display: flex;
+  align-items: center;
   gap: 6px;
 }
 
-.dot{
+.dot {
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  display:inline-block;
+  display: inline-block;
 }
 
-.dot.done{ background: rgba(31,61,43,0.85); }
-.dot.today{ background: rgba(201,162,77,0.95); }
-
-/* Footer */
-.footer{
-  padding: 18px 0 26px;
-  color: var(--muted);
+.dot.done {
+  background: rgba(31, 61, 43, 0.85);
 }
 
-.footer-inner{
-  max-width:1100px;
-  margin:0 auto;
-  padding: 0 16px;
-  font-size: 12px;
+.dot.today {
+  background: rgba(201, 162, 77, 0.95);
 }
 
-/* Responsive */
-@media (max-width: 900px){
-  .grid{ grid-template-columns: 1fr; }
-  .metric-value{ font-size: 48px; }
+/* =========================================================
+   10) Graph (inside calendar panel)
+   ========================================================= */
+.graph-in-panel {
+  margin-top: 12px;
 }
 
-@media (max-width: 520px){
-  .buttons{ flex-direction: column; }
-  button{ width: 100%; }
-  .goal{ flex-direction: column; align-items:flex-start; }
-  .goal input{ width: 100%; }
-  .calendar-month{ min-width: 120px; }
+.graph-canvas {
+  width: 100%;
+  height: 150px;
+  display: block;
+  margin-top: 10px;
 }
 
-/* ---- Fix: headings too light (Calendar + Badges) ---- */
-
-/* Badges heading */
-.badges h2{
-  color: var(--navy);
-  font-weight: 800;
-  opacity: 1;
-}
-
-/* Calendar heading + month label */
-.calendar-title{
-  color: var(--navy);
-  font-weight: 800;
-  opacity: 1;
-}
-
-.calendar-month{
-  color: var(--text);
-  font-weight: 700;
-  opacity: 1;
-}
-
-/* ======================================================
-   ONBOARDING + VISIBILITY HELPERS
-   ------------------------------------------------------
-   These classes are used to:
-   - hide the main app until onboarding is complete
-   - style the onboarding setup screen
-   ====================================================== */
-
-/* Utility class to hide elements safely */
-
-.hidden {
-  display: none !important;
-}
-
-/* Card container for onboarding setup */
+/* =========================================================
+   11) Onboarding card
+   ========================================================= */
 .onboarding-card {
   max-width: 520px;
   margin: 40px auto;
@@ -467,61 +760,7 @@ button:disabled{
   background: white;
 }
 
-/* Row of weekday selector buttons (M T W T F S S) */
-.days-row {
-  display: flex;
-  gap: 10px;
-  flex-wrap: wrap;
-  margin: 10px 0;
-}
-
-/* Study day circles: center the letter inside */
-.day-btn{
-  width: 44px;
-  height: 44px;
-  border-radius: 999px;
-
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-
-  box-sizing: border-box;
-  line-height: 1;
-  font-weight: 700;
-
-  border: 2px solid rgba(0,0,0,0.20);
-  background: #fff;
-  color: #111;
-
-  padding: 0;              /* prevents text shift */
-  user-select: none;
-}
-
-/* Selected day */
-.day-btn.selected{
-  border-color: #6D28D9;   /* use your purple if different */
-  color: #6D28D9;
-}
-
-/* Row layout: keep circles aligned */
-.days-row, #planDaysRow{
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  flex-wrap: wrap;
-}
-
-
-/* Daily minutes control layout */
-.minutes-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin: 10px 0;
-}
-
-/* Onboarding primary button only */
-.onboarding-card .btn-primary{
+.onboarding-card .btn-primary {
   width: 100%;
   padding: 12px;
   border-radius: 10px;
@@ -532,285 +771,166 @@ button:disabled{
   cursor: pointer;
 }
 
-
-/* ======================================================
-   BUTTONS & PLAN CONTROLS (Dashboard + Onboarding)
-   ------------------------------------------------------
-   Used for:
-   - + / − minute buttons
-   - Edit / Save plan buttons
-   ====================================================== */
-
-.btn-small {
-  min-width: 40px;
-  height: 40px;
-  border-radius: 12px;
-  border: 1px solid rgba(0, 0, 0, 0.15);
-  background: white;
-  font-size: 20px;
-  cursor: pointer;
-}
-
-.btn-small:hover {
-  background: #f3f3f3;
-}
-
-.btn-secondary {
-  border: 1px solid rgba(0, 0, 0, 0.15);
-  background: white;
-  border-radius: 12px;
-  padding: 10px 14px;
-  cursor: pointer;
-}
-
-.btn-secondary:hover {
-  background: #f3f3f3;
-}
-
-.muted {
-  opacity: 0.7;
-  font-weight: 400;
-}
-
-/* Spacing helpers (replace inline styles in HTML) */
-.mt-14 { margin-top: 14px; }
-.mt-10 { margin-top: 10px; }
-
-/* ======================================================
-   TIMER HERO + COMPLETION MODAL (Step 1 polish)
-   ====================================================== */
-
-.card-lite{
-  background: rgba(255,255,255,0.72);
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  padding: 14px;
-  box-shadow: 0 10px 26px rgba(43,43,43,0.08);
-}
-
-.section-title{
-  font-weight: 900;
-  color: var(--navy);
-  font-size: 14px;
-  letter-spacing: 0.2px;
-}
-
-.small{ font-size: 12px; }
-
-/* Timer layout */
-.timer-head{
-  display:flex;
-  align-items:flex-start;
-  justify-content:space-between;
-  gap: 12px;
-}
-
-.pill.subtle{
-  background: rgba(201,162,77,0.10);
-  border-color: rgba(201,162,77,0.35);
-  color: var(--navy);
-  font-weight: 800;
-}
-
-.timer-row{
-  display:flex;
-  align-items:center;
-  justify-content:space-between;
-  gap: 12px;
-  margin-top: 12px;
-  flex-wrap: wrap;
-}
-
-.timer-display{
-  font-size: 36px;
-  font-weight: 950;
-  letter-spacing: 1px;
-  color: var(--navy);
-  padding: 10px 14px;
-  border-radius: 16px;
-  border: 1px solid rgba(11,31,59,0.12);
-  background: radial-gradient(420px 120px at 30% 20%, rgba(11,31,59,0.08), transparent 60%),
-              radial-gradient(340px 110px at 70% 0%, rgba(201,162,77,0.12), transparent 55%),
-              rgba(255,255,255,0.75);
-  min-width: 160px;
-  text-align: center;
-}
-
-.timer-actions{
-  display:flex;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-/* Make primary look premium in your palette */
-.btn-primary{
-  background: linear-gradient(135deg, rgba(11,31,59,0.95), rgba(31,61,43,0.92));
-  border: 1px solid rgba(11,31,59,0.25);
-  color: #fff;
-  font-weight: 900;
-}
-.btn-primary:hover{
-  filter: brightness(1.05);
-  box-shadow: 0 12px 26px rgba(11,31,59,0.18);
-}
-
-/* Freeze row */
-.freeze-row{
-  margin-top: 12px;
-  display:flex;
-  align-items:center;
-  justify-content:space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.freeze-toggle{
-  display:flex;
-  align-items:center;
-  gap: 10px;
-  font-weight: 700;
-  color: var(--navy);
-}
-
-.freeze-toggle input{
-  width: 42px;
-  height: 24px;
-  accent-color: var(--gold);
-}
-
-/* Toast: keep it longer + premium feel */
-.toast{
+/* =========================================================
+   12) Toast + footer
+   ========================================================= */
+.toast {
   position: fixed;
   left: 50%;
   transform: translateX(-50%);
   bottom: 22px;
   z-index: 9999;
-  background: rgba(255,255,255,0.92);
-  border: 1px solid rgba(11,31,59,0.18);
+
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid rgba(11, 31, 59, 0.18);
   color: var(--navy);
+
   padding: 12px 14px;
   border-radius: 14px;
   font-size: 14px;
   font-weight: 800;
-  box-shadow: 0 16px 34px rgba(43,43,43,0.16);
+  box-shadow: 0 16px 34px rgba(43, 43, 43, 0.16);
+
   max-width: min(560px, 92vw);
 }
 
-/* Fullscreen completion / achievement overlay */
-.celebrate-overlay{
-  position: fixed;
-  inset: 0;
-  z-index: 9998;
-  display:flex;
-  align-items:center;
-  justify-content:center;
-}
-
-.celebrate-backdrop{
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(900px 600px at 50% 20%, rgba(201,162,77,0.20), transparent 55%),
-              rgba(11,31,59,0.55);
-  backdrop-filter: blur(6px);
-}
-
-.celebrate-card{
-  position: relative;
-  z-index: 1;
-  width: min(520px, 92vw);
-  border-radius: 20px;
-  padding: 18px 16px 16px;
-  background: rgba(255,255,255,0.96);
-  border: 1px solid rgba(201,162,77,0.40);
-  box-shadow: 0 22px 60px rgba(11,31,59,0.25);
-  color: var(--navy);
-}
-
-.celebrate-title{
-  font-size: 18px;
-  font-weight: 950;
-  letter-spacing: 0.2px;
-}
-
-.celebrate-sub{
-  margin-top: 8px;
+.footer {
+  padding: 18px 0 26px;
   color: var(--muted);
-  font-weight: 600;
-  line-height: 1.35;
 }
 
-.celebrate-actions{
-  display:flex;
-  justify-content:flex-end;
-  margin-top: 14px;
+.footer-inner {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 0 16px;
+  font-size: 12px;
 }
 
-.celebrate-btn{
-  border-radius: 14px;
-  padding: 10px 14px;
-  border: 1px solid rgba(11,31,59,0.18);
-  background: rgba(11,31,59,0.06);
-  color: var(--navy);
-  font-weight: 900;
+/* =========================================================
+   13) Responsive rules (mobile-first fixes)
+   ========================================================= */
+@media (max-width: 900px) {
+  .grid {
+    grid-template-columns: 1fr;
+  }
 }
 
-/* Achievements grid should not look like old badges */
-.ach-grid{
-  display:grid;
-  grid-template-columns:repeat(2,minmax(0,1fr));
-  gap: 10px;
-}
-@media (min-width: 900px){
-  .ach-grid{ grid-template-columns:repeat(4,minmax(0,1fr)); }
-}
+@media (max-width: 520px) {
 
-.ach-card{
-  border: 1px solid rgba(11,31,59,0.14);
-  border-radius: 16px;
-  padding: 10px 10px 12px;
-  background: rgba(255,255,255,0.70);
-}
+  /* Compact header: reduce height + stop wasting space */
+  .topbar {
+    padding: 10px 12px;
+    align-items: flex-start;
+  }
 
-.ach-card.locked{
-  opacity: 0.55;
-}
+  /* Give the brand more room, reduce logo size instead of truncating name */
+  .logo {
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
+  }
 
-.ach-title{
-  font-weight: 950;
-  font-size: 12.5px;
-  color: var(--navy);
-}
+  .brand-name,
+  .brand-sub {
+    max-width: none;
+    /* stop forced truncation */
+  }
 
-.ach-pill{
-  font-size: 11px;
-  border-radius: 999px;
-  padding: 3px 8px;
-  border: 1px solid rgba(201,162,77,0.28);
-  background: rgba(201,162,77,0.10);
-  font-weight: 900;
-}
+  .brand-name {
+    font-size: 18px;
+    /* smaller so it fits */
+    line-height: 1.1;
+  }
 
-.ach-sub{
-  font-size: 11px;
-  color: var(--muted);
-  margin-top: 6px;
-  line-height: 1.25;
-}
+  .brand-sub {
+    font-size: 11px;
+  }
 
-.week-dots{
-  display:flex;
-  gap:8px;
-  margin-top:14px;
-}
 
-.week-dot{
-  width:12px;
-  height:12px;
-  border-radius:999px;
-  border:1px solid rgba(11,31,59,0.25);
-  background: rgba(11,31,59,0.06);
-}
+  .topbar-right {
+    gap: 8px;
+  }
 
-.week-dot.filled{
-  background: rgba(201,162,77,0.85);
+  .topbar-streak {
+    padding: 6px 8px;
+  }
+
+  .topbar-streak-value {
+    font-size: 18px;
+  }
+
+  /* Reduce hero dominance on mobile */
+  .title {
+    font-size: 24px;
+  }
+
+  /* Timer actions: grid prevents one long vertical stack */
+  .timer-actions {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+
+  /* Primary action full width (if present) */
+  #startTimerBtn {
+    grid-column: 1 / -1;
+  }
+
+  /* Mobile: status pill spans full width under goal */
+  #status {
+    width: 100%;
+    justify-content: center;
+  }
+
+  /* Timer head (mobile):
+     - Stack header items vertically so pills don't overflow
+     - Keeps Goal + Status readable without pushing outside card */
+  .timer-head {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  /* Timer header right-side group:
+     - Force it to take full width so the "Completed today" pill wraps nicely
+     - Align left so it matches the rest of the timer layout */
+  .timer-head>div:last-child {
+    width: 100%;
+    align-items: flex-start !important;
+  }
+
+  /* Pills inside timer head:
+     - Allow wrap instead of overflowing off-screen */
+  .timer-head .pill {
+    max-width: 100%;
+    white-space: normal;
+  }
+
+
+  /* Calendar spacing tightened */
+  .calendar {
+    gap: 6px;
+  }
+
+  .cal-day {
+    min-height: 40px;
+    padding: 7px 7px;
+    border-radius: 12px;
+  }
+
+  .calendar-month {
+    min-width: 110px;
+  }
+
+  /* Graph slightly shorter to reduce scroll fatigue */
+  .graph-canvas {
+    height: 135px;
+  }
+
+  /* Mobile-only: vertically center right header pills
+     after Reset button removal */
+  .topbar-right {
+    align-self: center;
+  }
 }
