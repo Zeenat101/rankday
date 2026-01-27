@@ -35,6 +35,9 @@ export const EARNED_ACH_KEY = "rankday:earnedAchievements:v1";
 export const PREFS_KEY = "rankday:prefs:v1";
 // { soundEnabled: boolean }
 
+export const SETTINGS_KEY = "rankday_settings";
+// { onboardingDone, studyDays, maxSessionMinutes, midnightRule, resumeBehavior, manualAdjustPolicy }
+
 // ======================================================
 // Internal helpers
 // ======================================================
@@ -45,6 +48,60 @@ function safeParse(raw, fallback) {
   } catch {
     return fallback;
   }
+}
+
+const DEFAULT_SETTINGS = {
+  onboardingDone: false,
+  studyDays: [1, 2, 3, 4, 5],
+  maxSessionMinutes: 120,
+  midnightRule: "stop",
+  resumeBehavior: "ask",
+  manualAdjustPolicy: "flagged"
+};
+
+function normalizeSettings(input) {
+  const s = input || {};
+  const out = { ...DEFAULT_SETTINGS };
+
+  if (typeof s.onboardingDone === "boolean") out.onboardingDone = s.onboardingDone;
+
+  if (Array.isArray(s.studyDays) && s.studyDays.length) {
+    const cleaned = s.studyDays
+      .map((d) => Number(d))
+      .filter((d) => Number.isInteger(d) && d >= 0 && d <= 6);
+    out.studyDays = cleaned.length ? Array.from(new Set(cleaned)).sort() : out.studyDays;
+  }
+
+  if (Number.isFinite(Number(s.maxSessionMinutes))) {
+    const v = Math.round(Number(s.maxSessionMinutes));
+    out.maxSessionMinutes = Math.max(5, Math.min(720, v));
+  }
+
+  if (s.midnightRule === "stop" || s.midnightRule === "split") {
+    out.midnightRule = s.midnightRule;
+  }
+
+  if (s.resumeBehavior === "cap" || s.resumeBehavior === "ask" || s.resumeBehavior === "continue") {
+    out.resumeBehavior = s.resumeBehavior;
+  }
+
+  if (s.manualAdjustPolicy === "none" || s.manualAdjustPolicy === "flagged" || s.manualAdjustPolicy === "full") {
+    out.manualAdjustPolicy = s.manualAdjustPolicy;
+  }
+
+  return out;
+}
+
+export function getSettings() {
+  const raw = safeParse(localStorage.getItem(SETTINGS_KEY), {});
+  return normalizeSettings(raw);
+}
+
+export function setSettings(next) {
+  const current = getSettings();
+  const merged = normalizeSettings({ ...current, ...next });
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify(merged));
+  return merged;
 }
 
 // ======================================================
@@ -246,4 +303,3 @@ export function ensureDisciplineScore() {
   }
   return safe;
 }
-
