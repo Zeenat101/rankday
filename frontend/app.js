@@ -120,14 +120,6 @@ function renderOnboarding() {
             <option value="continue">Continue running</option>
           </select>
         </label>
-        <label class="settings-field">
-          Manual adjust policy
-          <select id="onbManualAdjustPolicy">
-            <option value="none">Not allowed</option>
-            <option value="flagged">Flagged only</option>
-            <option value="full">Full access</option>
-          </select>
-        </label>
       </div>
 
       <button id="startBtn" class="btn-primary" type="button">Start</button>
@@ -204,31 +196,45 @@ function renderOnboarding() {
   });
 }
 
+/**
+ * Populate settings inputs (onboarding or settings page)
+ * with persisted user-facing values.
+ *
+ * NOTE:
+ * - Manual adjust policy is intentionally excluded.
+ * - It is an internal-only setting and not shown to users.
+ */
 function fillSettingsInputs(prefix, settings) {
   const maxEl = document.getElementById(`${prefix}MaxSessionMinutes`);
   const midnightEl = document.getElementById(`${prefix}MidnightRule`);
   const resumeEl = document.getElementById(`${prefix}ResumeBehavior`);
-  const manualEl = document.getElementById(`${prefix}ManualAdjustPolicy`);
 
   if (maxEl) maxEl.value = String(settings.maxSessionMinutes);
   if (midnightEl) midnightEl.value = settings.midnightRule;
   if (resumeEl) resumeEl.value = settings.resumeBehavior;
-  if (manualEl) manualEl.value = settings.manualAdjustPolicy;
 }
 
+
+/**
+ * Read user-facing settings inputs and return
+ * a partial settings object.
+ *
+ * NOTE:
+ * - Manual adjust policy is not read here.
+ * - Internal defaults are preserved in data.js.
+ */
 function readSettingsInputs(prefix, fallback) {
   const maxEl = document.getElementById(`${prefix}MaxSessionMinutes`);
   const midnightEl = document.getElementById(`${prefix}MidnightRule`);
   const resumeEl = document.getElementById(`${prefix}ResumeBehavior`);
-  const manualEl = document.getElementById(`${prefix}ManualAdjustPolicy`);
 
   return {
     maxSessionMinutes: maxEl ? Number(maxEl.value) : fallback.maxSessionMinutes,
     midnightRule: midnightEl ? midnightEl.value : fallback.midnightRule,
-    resumeBehavior: resumeEl ? resumeEl.value : fallback.resumeBehavior,
-    manualAdjustPolicy: manualEl ? manualEl.value : fallback.manualAdjustPolicy
+    resumeBehavior: resumeEl ? resumeEl.value : fallback.resumeBehavior
   };
 }
+
 
 /* ======================================================
    DATE HELPERS
@@ -540,7 +546,10 @@ function applyResumeOnOpen() {
     return;
   }
 
-  const capMs = Math.max(0, settings.maxSessionMinutes * 60 * 1000);
+  // Cap enforcement on resume/open to prevent overcounting when a session was left running.
+
+  const capMs = Math.max(0, Number(settings.maxSessionMinutes || 0) * 60 * 1000);
+
   const sessionMsBefore = Math.max(0, ts.accumulatedMs || 0);
   let creditableMs = now - creditStartMs; // only since lastSeenAt
 
@@ -1383,6 +1392,54 @@ function startTimerLoop() {
 
     if (ts.isRunning && !ts.isPaused && ts.startedAt) {
       ms = ms + (Date.now() - ts.startedAt);
+
+      // Live cap enforcement: stop active sessions once they reach maxSessionMinutes.
+      // Applies to resumeBehavior "cap" and "ask".
+      // resumeBehavior "continue" intentionally ignores the cap.
+
+      const settings = getSettings();
+      const capMs = Math.max(0, Number(settings.maxSessionMinutes || 0) * 60 * 1000);
+
+      if (capMs > 0 && ms >= capMs && settings.resumeBehavior !== "continue") {
+        const now = Date.now();
+
+        // Clamp accumulated time to the cap
+        ms = capMs;
+
+        // Persist final capped total for today
+        persistTodayTotalMs(ms);
+
+        // Still evaluate goal completion even though we stop early at cap.
+        completeTodayIfGoalReached();
+
+        // Force UI to reflect the completion immediately (status, streak, calendar)
+        const checkins = getCheckins();
+        const st = stateFromCheckins(checkins);
+        setStreakState(st);
+        render(st, checkins, calendarViewDate);
+
+
+        // Stop the timer explicitly (no spreading stale state)
+        setTimerState({
+          dateKey: toDateKey(new Date(now)),
+          isRunning: false,
+          isPaused: false,
+          startedAt: null,
+          accumulatedMs: ms,
+          lastSeenAt: now
+        });
+
+        // Inform the user why the timer stopped
+        if (settings.resumeBehavior === "ask") {
+          showToast(`Capped at ${settings.maxSessionMinutes} minutes. Timer stopped; decision UI later.`);
+        } else {
+          showToast(`Capped at ${settings.maxSessionMinutes} minutes and stopped.`);
+        }
+
+        // Exit this tick to avoid persisting additional running state after stopping.
+        return;
+      }
+
 
       // Persist while actively running so graph survives reloads
       persistTodayTotalMs(ms);
