@@ -5,7 +5,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Rankday</title>
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="./styles.css" />
   <link rel="icon" href="data:,">
 </head>
 
@@ -29,7 +29,7 @@
 
         <div class="brand-text">
           <div class="brand-name">Rankday</div>
-          <div class="brand-sub">Daily study streaks (test)</div>
+          <div class="brand-sub">Daily study streaks</div>
         </div>
       </div>
 
@@ -122,6 +122,41 @@
               <div class="plan-label"><b>Study days</b> <span class="muted">(can change anytime)</span></div>
               <div id="planDaysRow" class="days-row"></div>
               <button id="editPlanBtn" class="btn-secondary mt-10" type="button">Edit days</button>
+            </div>
+
+            <!-- Session settings (no behavior changes yet) -->
+            <div class="plan-row mt-14">
+              <div class="plan-label"><b>Session settings</b> <span class="muted">(no behavior changes yet)</span></div>
+              <div class="settings-grid">
+                <label class="settings-field">
+                  Max session minutes
+                  <input id="settingsMaxSessionMinutes" type="number" min="5" max="720" step="5" />
+                </label>
+                <label class="settings-field">
+                  Midnight rule
+                  <select id="settingsMidnightRule">
+                    <option value="stop">Stop at midnight</option>
+                    <option value="split">Split across days</option>
+                  </select>
+                </label>
+                <label class="settings-field">
+                  Resume behavior
+                  <select id="settingsResumeBehavior">
+                    <option value="cap">Cap long session</option>
+                    <option value="ask">Ask to resume</option>
+                    <option value="continue">Continue running</option>
+                  </select>
+                </label>
+                <label class="settings-field">
+                  Manual adjust policy
+                  <select id="settingsManualAdjustPolicy">
+                    <option value="none">Not allowed</option>
+                    <option value="flagged">Flagged only</option>
+                    <option value="full">Full access</option>
+                  </select>
+                </label>
+              </div>
+              <button id="saveSettingsBtn" class="btn-secondary mt-10" type="button">Save settings</button>
             </div>
 
             <div class="meta">

@@ -25,6 +25,8 @@ import {
   setFreezeState,
   getEarnedAchievements,
   setEarnedAchievements,
+  getSettings,
+  setSettings,
   getPrefs,
   setPrefs,
   getDisciplineScore,
@@ -33,24 +35,11 @@ import {
 } from "./data.js";
 
 /* ======================================================
-   SETTINGS STORAGE (ONBOARDING)
-   ====================================================== */
-
-function loadSettings() {
-  const data = localStorage.getItem("rankday_settings");
-  return data ? JSON.parse(data) : null;
-}
-
-function saveSettings(settings) {
-  localStorage.setItem("rankday_settings", JSON.stringify(settings));
-}
-
-/* ======================================================
    PLAN SETTINGS (study days)
    ====================================================== */
 
 function getPlan() {
-  const s = loadSettings() || {};
+  const s = getSettings();
   const studyDays = Array.isArray(s.studyDays) ? s.studyDays : null;
   return {
     studyDays: (studyDays && studyDays.length) ? studyDays : [1, 2, 3, 4, 5]
@@ -58,12 +47,7 @@ function getPlan() {
 }
 
 function savePlan(studyDays) {
-  const prev = loadSettings() || {};
-  saveSettings({
-    ...prev,
-    onboardingDone: true,
-    studyDays: [...studyDays]
-  });
+  setSettings({ onboardingDone: true, studyDays: [...studyDays] });
 }
 
 /* ======================================================
@@ -115,6 +99,37 @@ function renderOnboarding() {
         <button id="plusBtn" class="btn-small" type="button">+</button>
       </div>
 
+      <p style="margin-top:14px;"><b>Session settings</b></p>
+      <div class="settings-grid">
+        <label class="settings-field">
+          Max session minutes
+          <input id="onbMaxSessionMinutes" type="number" min="5" max="720" step="5" />
+        </label>
+        <label class="settings-field">
+          Midnight rule
+          <select id="onbMidnightRule">
+            <option value="stop">Stop at midnight</option>
+            <option value="split">Split across days</option>
+          </select>
+        </label>
+        <label class="settings-field">
+          Resume behavior
+          <select id="onbResumeBehavior">
+            <option value="cap">Cap long session</option>
+            <option value="ask">Ask to resume</option>
+            <option value="continue">Continue running</option>
+          </select>
+        </label>
+        <label class="settings-field">
+          Manual adjust policy
+          <select id="onbManualAdjustPolicy">
+            <option value="none">Not allowed</option>
+            <option value="flagged">Flagged only</option>
+            <option value="full">Full access</option>
+          </select>
+        </label>
+      </div>
+
       <button id="startBtn" class="btn-primary" type="button">Start</button>
     </div>
   `;
@@ -127,6 +142,9 @@ function renderOnboarding() {
 
   const dayLabels = ["S", "M", "T", "W", "T", "F", "S"];
   const daysRow = document.getElementById("daysRow");
+
+  const baseSettings = getSettings();
+  fillSettingsInputs("onb", baseSettings);
 
   function drawDays() {
     if (!daysRow) return;
@@ -168,7 +186,13 @@ function renderOnboarding() {
       return;
     }
 
-    savePlan(studyDays);
+    const nextSettings = {
+      onboardingDone: true,
+      studyDays: [...studyDays],
+      ...readSettingsInputs("onb", baseSettings)
+    };
+    setSettings(nextSettings);
+
     setGoalMinutes(minutes);
     renderGoalMinutes();
 
@@ -178,6 +202,32 @@ function renderOnboarding() {
 
     bootApp();
   });
+}
+
+function fillSettingsInputs(prefix, settings) {
+  const maxEl = document.getElementById(`${prefix}MaxSessionMinutes`);
+  const midnightEl = document.getElementById(`${prefix}MidnightRule`);
+  const resumeEl = document.getElementById(`${prefix}ResumeBehavior`);
+  const manualEl = document.getElementById(`${prefix}ManualAdjustPolicy`);
+
+  if (maxEl) maxEl.value = String(settings.maxSessionMinutes);
+  if (midnightEl) midnightEl.value = settings.midnightRule;
+  if (resumeEl) resumeEl.value = settings.resumeBehavior;
+  if (manualEl) manualEl.value = settings.manualAdjustPolicy;
+}
+
+function readSettingsInputs(prefix, fallback) {
+  const maxEl = document.getElementById(`${prefix}MaxSessionMinutes`);
+  const midnightEl = document.getElementById(`${prefix}MidnightRule`);
+  const resumeEl = document.getElementById(`${prefix}ResumeBehavior`);
+  const manualEl = document.getElementById(`${prefix}ManualAdjustPolicy`);
+
+  return {
+    maxSessionMinutes: maxEl ? Number(maxEl.value) : fallback.maxSessionMinutes,
+    midnightRule: midnightEl ? midnightEl.value : fallback.midnightRule,
+    resumeBehavior: resumeEl ? resumeEl.value : fallback.resumeBehavior,
+    manualAdjustPolicy: manualEl ? manualEl.value : fallback.manualAdjustPolicy
+  };
 }
 
 /* ======================================================
@@ -244,33 +294,84 @@ function isFrozenGap(dateKey, freezeState) {
    STREAK COMPUTATION (SOURCE OF TRUTH: CHECKINS)
    ====================================================== */
 
+/**
+ * Computes streak using REQUIRED study days only.
+ *
+ * Rules:
+ * - Streak counts completed REQUIRED days (studyDays).
+ * - Non-study days never break streak (they are skipped).
+ * - Freeze days never break streak (they are skipped).
+ * - If today is a required day and not completed, we look back to the previous required day.
+ */
+
 function computeStreak(checkins, freezeState) {
   const set = new Set(checkins);
+
+  // Stored as day indexes: 0=Sun ... 6=Sat
+  const { studyDays } = getPlan();
+  const requiredDays = new Set(Array.isArray(studyDays) ? studyDays : [1, 2, 3, 4, 5]);
+
+  // Safety: if somehow empty, treat as Mon–Fri
+  if (requiredDays.size === 0) {
+    [1, 2, 3, 4, 5].forEach(d => requiredDays.add(d));
+  }
+
+  const isRequiredDay = (dateKey) => requiredDays.has(fromDateKey(dateKey).getDay());
+
+  // 1) Choose the day we start evaluating from:
+  //    - If today is not a required day → start from yesterday
+  //    - If today is required but not completed yet → start from yesterday
+  //    - If today is required and completed → start from today
+  const todayKey = toDateKey(new Date());
+  let cursorKey = todayKey;
+
+  if (!isRequiredDay(todayKey) || !set.has(todayKey)) {
+    cursorKey = addDaysKey(todayKey, -1);
+  }
+
+  // 2) Move cursor to the nearest required day (skipping freezes + non-required days)
+  //    Guard against infinite loops.
+  for (let guard = 0; guard < 4000; guard++) {
+    if (isFrozenGap(cursorKey, freezeState)) {
+      cursorKey = addDaysKey(cursorKey, -1);
+      continue;
+    }
+    if (!isRequiredDay(cursorKey)) {
+      cursorKey = addDaysKey(cursorKey, -1);
+      continue;
+    }
+    break;
+  }
+
+  // 3) Count backwards across required days only
   let streak = 0;
 
-  const todayKey = toDateKey(new Date());
+  for (let guard = 0; guard < 4000; guard++) {
+    if (isFrozenGap(cursorKey, freezeState)) {
+      cursorKey = addDaysKey(cursorKey, -1);
+      continue;
+    }
 
-  // Start from today if checked; otherwise from yesterday.
-  let cursorKey = todayKey;
-  if (!set.has(cursorKey)) cursorKey = addDaysKey(cursorKey, -1);
+    if (!isRequiredDay(cursorKey)) {
+      cursorKey = addDaysKey(cursorKey, -1);
+      continue;
+    }
 
-  while (true) {
+    // Required day: must be completed to continue streak
     if (set.has(cursorKey)) {
       streak += 1;
       cursorKey = addDaysKey(cursorKey, -1);
       continue;
     }
 
-    if (isFrozenGap(cursorKey, freezeState)) {
-      cursorKey = addDaysKey(cursorKey, -1);
-      continue;
-    }
-
+    // Missed required day (in the past) ends streak
     break;
   }
 
   return streak;
 }
+
+
 
 function stateFromCheckins(checkins) {
   const freeze = getFreezeState();
@@ -400,6 +501,121 @@ function showToast(message, opts = {}) {
 /* ======================================================
    TIMER + TOTALS + AUTO CHECK-IN
    ====================================================== */
+
+function getNextMidnightMs(epochMs) {
+  const d = new Date(epochMs);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime();
+}
+
+function allocateMsAcrossDays(startMs, durationMs) {
+  const allocations = new Map(); // dateKey -> ms
+  let cursor = startMs;
+  let remaining = Math.max(0, durationMs);
+
+  for (let guard = 0; guard < 4000 && remaining > 0; guard++) {
+    const key = toDateKey(new Date(cursor));
+    const nextMidnight = getNextMidnightMs(cursor);
+    const chunk = Math.min(remaining, Math.max(0, nextMidnight - cursor));
+
+    allocations.set(key, (allocations.get(key) || 0) + chunk);
+
+    cursor += chunk;
+    remaining -= chunk;
+  }
+
+  return allocations;
+}
+
+function applyResumeOnOpen() {
+  const ts = getTimerState();
+  if (!ts.isRunning || ts.isPaused || !ts.startedAt) return;
+
+  const settings = getSettings();
+  const now = Date.now();
+
+  const lastSeenAt = Number.isFinite(ts.lastSeenAt) ? ts.lastSeenAt : ts.startedAt;
+  const creditStartMs = Math.max(ts.startedAt, lastSeenAt);
+  if (now <= creditStartMs) {
+    setTimerState({ ...ts, lastSeenAt: now });
+    return;
+  }
+
+  const capMs = Math.max(0, settings.maxSessionMinutes * 60 * 1000);
+  const sessionMsBefore = Math.max(0, ts.accumulatedMs || 0);
+  let creditableMs = now - creditStartMs; // only since lastSeenAt
+
+  let capReached = false;
+  if (capMs > 0) {
+    const remainingCapMs = Math.max(0, capMs - sessionMsBefore);
+    if (creditableMs > remainingCapMs) {
+      creditableMs = remainingCapMs;
+      capReached = true;
+    }
+  }
+
+  const midnightAfterStart = getNextMidnightMs(creditStartMs);
+  let midnightStopped = false;
+  if (settings.midnightRule === "stop") {
+    const creditEndMs = Math.min(now, midnightAfterStart);
+    const untilMidnightMs = Math.max(0, creditEndMs - creditStartMs);
+    if (untilMidnightMs < creditableMs) {
+      creditableMs = untilMidnightMs;
+    }
+    midnightStopped = (creditStartMs + creditableMs) >= midnightAfterStart;
+  }
+
+  const allocations = allocateMsAcrossDays(creditStartMs, creditableMs);
+  const totals = getDailyTotals();
+  allocations.forEach((ms, key) => {
+    totals[key] = Math.max(0, (totals[key] || 0) + ms);
+  });
+  setDailyTotals(totals);
+
+  const todayKey = toDateKey(new Date());
+  const todayTotalMs = Math.max(0, totals[todayKey] || 0);
+
+  let shouldStop = false;
+  if (midnightStopped && settings.midnightRule === "stop") shouldStop = true;
+  if (capReached && settings.resumeBehavior !== "continue") shouldStop = true;
+
+  const nextTimerState = {
+    dateKey: todayKey,
+    isRunning: !shouldStop,
+    isPaused: false,
+    startedAt: shouldStop ? null : now,
+    accumulatedMs: todayTotalMs,
+    lastSeenAt: now
+  };
+
+  if (capReached && settings.resumeBehavior === "ask") {
+    nextTimerState.resumePrompt = {
+      type: "cap-reached",
+      capMs,
+      at: now
+    };
+  }
+
+  setTimerState(nextTimerState);
+
+  const parts = [];
+  if (allocations.size > 1 && settings.midnightRule === "split") {
+    parts.push("Session split across days.");
+  }
+  if (midnightStopped && settings.midnightRule === "stop") {
+    parts.push("Stopped at midnight.");
+  }
+  if (capReached) {
+    if (settings.resumeBehavior === "cap") {
+      parts.push(`Capped at ${settings.maxSessionMinutes} minutes and stopped.`);
+    } else if (settings.resumeBehavior === "ask") {
+      parts.push(`Capped at ${settings.maxSessionMinutes} minutes. Timer stopped; decision UI later.`);
+    } else {
+      parts.push(`Capped at ${settings.maxSessionMinutes} minutes.`);
+    }
+  }
+  if (parts.length === 0) parts.push("Recovered running timer.");
+  showToast(parts.join(" "));
+}
 
 /**
  * Ensures timer state is aligned with the current day.
@@ -1109,13 +1325,19 @@ function stopTimer() {
 }
 
 /**
- * Reset only today's timer and today's graph total.
- * Does not touch check-in history or streak history.
+ * Reset today's progress completely:
+ * - Resets today's timer state
+ * - Zeros today's daily total (graph)
+ * - Removes today's check-in so the calendar cell is NOT marked green
+ * - Forces UI to re-render based on updated storage
+ *
+ * NOTE: This WILL affect streak because streak is derived from check-ins.
  */
 function resetToday() {
   ensureTimerForToday();
   const todayKey = toDateKey(new Date());
 
+  // 1) Reset today's timer state
   setTimerState({
     dateKey: todayKey,
     isRunning: false,
@@ -1125,13 +1347,22 @@ function resetToday() {
     lastSeenAt: Date.now()
   });
 
+  // 2) Zero today's daily total (graph)
   const totals = getDailyTotals();
   totals[todayKey] = 0;
   setDailyTotals(totals);
 
+  // 3) Remove today's check-in so "today" is no longer marked as done
+  const checkins = getCheckins();
+  const updatedCheckins = checkins.filter((d) => d !== todayKey);
+  setCheckins(updatedCheckins);
+
   showToast("Reset today.");
-  render(getDerivedState(), getCheckins(), calendarViewDate);
+
+  // 4) Re-render from storage (now includes updated checkins/totals/timer)
+  render(getDerivedState(), updatedCheckins, calendarViewDate);
 }
+
 
 let timerIntervalId = null;
 
@@ -1285,6 +1516,24 @@ function wireSoundToggle() {
 }
 
 /* ======================================================
+   SESSION SETTINGS (UI ONLY)
+   ====================================================== */
+
+function wireSettingsForm() {
+  const saveBtn = document.getElementById("saveSettingsBtn");
+  if (!saveBtn) return;
+
+  fillSettingsInputs("settings", getSettings());
+
+  saveBtn.addEventListener("click", () => {
+    const current = getSettings();
+    const next = readSettingsInputs("settings", current);
+    setSettings(next);
+    showToast("Settings saved.");
+  });
+}
+
+/* ======================================================
    WIRING
    ====================================================== */
 
@@ -1365,6 +1614,7 @@ function bootApp() {
   wireStaticButtons();
   wireTimerButtons();
   wireSoundToggle();
+  wireSettingsForm();
 
   // ======================================================
   // Reset all data (danger action)
@@ -1404,6 +1654,8 @@ function bootApp() {
     });
   }
 
+  // Resume-on-open behavior (Step 2)
+  applyResumeOnOpen();
 
   // Align timer day and start loop
   ensureTimerForToday();
@@ -1433,9 +1685,9 @@ function bootApp() {
 renderGoalMinutes();
 
 (function init() {
-  const settings = loadSettings();
+  const settings = getSettings();
 
-  if (!settings) {
+  if (!settings.onboardingDone) {
     renderOnboarding();
     return;
   }
