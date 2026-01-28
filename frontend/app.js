@@ -34,6 +34,30 @@ import {
   ensureDisciplineScore
 } from "./data.js";
 
+// ======================================================
+// UI-only: Screen navigation (Home/Progress/Achievements/Settings)
+// ======================================================
+const SCREENS = ["home", "progress", "achievements", "settings"];
+
+function showScreen(name) {
+  SCREENS.forEach((s) => {
+    const el = document.getElementById(`screen-${s}`);
+    if (!el) return;
+    el.classList.toggle("screen--active", s === name);
+  });
+
+  document.querySelectorAll(".navBtn").forEach((btn) => {
+    btn.classList.toggle("navBtn--active", btn.dataset.screen === name);
+  });
+}
+
+document.addEventListener("click", (e) => {
+  const btn = e.target.closest(".navBtn");
+  if (!btn) return;
+  showScreen(btn.dataset.screen);
+});
+
+
 /* ======================================================
    PLAN SETTINGS (study days)
    ====================================================== */

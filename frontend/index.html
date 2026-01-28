@@ -10,12 +10,15 @@
 </head>
 
 <body>
+  <!-- Onboarding renders here (JS controls this) -->
   <div id="onboardingRoot"></div>
 
+  <!-- App root stays hidden until onboarding complete -->
   <div id="appRoot" class="hidden">
+
     <!-- ======================================================
-         TOP NAVIGATION / HEADER
-         - Step 2: Streak + status moved here (right side)
+         TOP BAR (GLOBAL)
+         Keep as-is. Shows brand + streak + discipline only.
          ====================================================== -->
     <header class="topbar">
       <div class="brand">
@@ -33,7 +36,6 @@
         </div>
       </div>
 
-      <!-- Right-side actions + compact streak -->
       <div class="topbar-right">
         <div class="topbar-streak" aria-label="Current streak">
           <div class="topbar-streak-label">Streak</div>
@@ -48,171 +50,232 @@
     </header>
 
     <!-- ======================================================
-         MAIN CONTENT
+         Top navigation (global)
+         ====================================================== -->
+    <nav id="bottomNav" class="bottomNav" aria-label="Primary navigation">
+      <button class="navBtn navBtn--active" type="button" data-screen="home">Home</button>
+      <button class="navBtn" type="button" data-screen="progress">Progress</button>
+      <button class="navBtn" type="button" data-screen="achievements">Achievements</button>
+      <button class="navBtn" type="button" data-screen="settings">Settings</button>
+    </nav>
+
+    <!-- ======================================================
+         MAIN APP SCREENS
+         We use sections that show/hide with CSS classes.
          ====================================================== -->
     <main class="container">
-      <section class="hero card">
-        <h1 class="title">Build consistency, not pressure.</h1>
-        <p class="subtitle">Start the timer, hit your goal, and your streak completes automatically.</p>
 
-        <div class="grid">
-          <!-- Left: timer + controls -->
-          <div class="panel">
-            <!-- Timer -->
-            <section class="timer card-lite" aria-label="Study timer">
-              <div class="timer-head">
-                <div>
-                  <div class="section-title">Study timer</div>
-                  <div class="muted small">Completes today automatically when you reach your goal.</div>
+      <!-- =========================
+           SCREEN: HOME (ONLY timer + calendar)
+           ========================= -->
+      <section id="screen-home" class="screen screen--active" aria-label="Home">
+        <section class="card">
+          <h1 class="title">Build consistency, not pressure.</h1>
+          <p class="subtitle">Start the timer, hit your goal, and your streak completes automatically.</p>
+
+          <div class="grid">
+            <!-- Left: Timer -->
+            <div class="panel">
+              <section class="timer card-lite" aria-label="Study timer">
+                <div class="timer-head">
+                  <div>
+                    <div class="section-title">Study timer</div>
+                    <div class="muted small">Completes today automatically when you reach your goal.</div>
+                  </div>
+
+                  <div class="pill subtle" id="todayGoalBadge">
+                    Goal: <span id="goalMinsValInline">20</span> min
+                  </div>
+
+                  <div style="display:flex; flex-direction:column; align-items:flex-end; gap:8px;">
+                    <span id="status" class="pill">Not completed today</span>
+                  </div>
                 </div>
 
-                <div class="pill subtle" id="todayGoalBadge">
-                  Goal: <span id="goalMinsValInline">20</span> min
+                <div class="timer-row">
+                  <div class="timer-display" id="timerDisplay">0:00</div>
+                  <div class="timer-actions">
+                    <button id="startTimerBtn" class="btn-primary" type="button">Start</button>
+                    <button id="pauseTimerBtn" class="btn-secondary" type="button">Pause</button>
+                    <button id="stopTimerBtn" class="btn-secondary" type="button">Stop</button>
+                    <button id="resetTodayBtn" class="btn-secondary" type="button">Reset today</button>
+                  </div>
                 </div>
 
-                <div style="display:flex; flex-direction:column; align-items:flex-end; gap:8px;">
-                  <span id="status" class="pill">Not completed today</span>
+                <div class="freeze-row">
+                  <!-- Pause streak (vacation) -->
+                  <div class="freeze-block">
+                    <label class="freeze-toggle">
+                      <input id="freezeToggle" type="checkbox" />
+                      <span>Pause streak (vacation)</span>
+                    </label>
+                    <div id="freezeHint" class="muted small"></div>
+                  </div>
                 </div>
-              </div>
+              </section>
 
-
-              <div class="timer-row">
-                <div class="timer-display" id="timerDisplay">0:00</div>
-                <div class="timer-actions">
-                  <button id="startTimerBtn" class="btn-primary" type="button">Start</button>
-                  <button id="pauseTimerBtn" class="btn-secondary" type="button">Pause</button>
-                  <button id="stopTimerBtn" class="btn-secondary" type="button">Stop</button>
-                  <button id="resetTodayBtn" class="btn-secondary" type="button">Reset today</button>
-                </div>
-              </div>
-
-              <div class="freeze-row">
-                <!-- Pause streak (vacation) -->
-                <div class="freeze-block">
-                  <label class="freeze-toggle">
-                    <input id="freezeToggle" type="checkbox" />
-                    <span>Pause streak (vacation)</span>
-                  </label>
-
-                  <!-- Hint MUST sit directly under Pause streak -->
-                  <div id="freezeHint" class="muted small"></div>
-                </div>
-
-                <!-- App sounds -->
-                <label class="freeze-toggle">
-                  <input id="soundToggle" type="checkbox" />
-                  <span>App sounds</span>
-                </label>
-              </div>
-
-            </section>
-
-            <!-- Daily goal (minutes) -->
-            <div class="goal-row">
-              <div class="goal-label">Daily goal (minutes)</div>
-              <div id="goalControls" class="minutes-row">
-                <button id="goalMinusBtn" class="btn-small" type="button" aria-label="Decrease daily goal">−</button>
-                <div><span id="goalMinsVal">20</span> minutes</div>
-                <button id="goalPlusBtn" class="btn-small" type="button" aria-label="Increase daily goal">+</button>
-              </div>
+              <!-- Tip can stay on Home (small, not clutter) -->
+              <p class="tip" id="tip"></p>
             </div>
 
-            <!-- Study plan -->
-            <div class="plan-row mt-14">
-              <div class="plan-label"><b>Study days</b> <span class="muted">(can change anytime)</span></div>
-              <div id="planDaysRow" class="days-row"></div>
-              <button id="editPlanBtn" class="btn-secondary mt-10" type="button">Edit days</button>
-            </div>
-
-            <!-- Session settings (no behavior changes yet) -->
-            <div class="plan-row mt-14">
-              <div class="plan-label"><b>Session settings</b> <span class="muted">(no behavior changes yet)</span></div>
-              <div class="settings-grid">
-                <label class="settings-field">
-                  Max session minutes
-                  <input id="settingsMaxSessionMinutes" type="number" min="5" max="720" step="5" />
-                </label>
-                <label class="settings-field">
-                  Midnight rule
-                  <select id="settingsMidnightRule">
-                    <option value="stop">Stop at midnight</option>
-                    <option value="split">Split across days</option>
-                  </select>
-                </label>
-                <label class="settings-field">
-                  Resume behavior
-                  <select id="settingsResumeBehavior">
-                    <option value="cap">Cap long session</option>
-                    <option value="ask">Ask to resume</option>
-                    <option value="continue">Continue running</option>
-                  </select>
-                </label>
+            <!-- Right: Calendar -->
+            <div class="panel">
+              <div class="calendar-header">
+                <h2 class="calendar-title">Calendar</h2>
+                <div class="calendar-controls">
+                  <button class="iconbtn" id="prevMonthBtn" aria-label="Previous month">‹</button>
+                  <div class="calendar-month" id="monthLabel">—</div>
+                  <button class="iconbtn" id="nextMonthBtn" aria-label="Next month">›</button>
+                </div>
               </div>
-              <button id="saveSettingsBtn" class="btn-secondary mt-10" type="button">Save settings</button>
-            </div>
 
-            <div class="meta">
-              <div><span class="meta-label">Started:</span> <span id="startDate">—</span></div>
-              <div><span class="meta-label">Last check-in:</span> <span id="lastDate">—</span></div>
-            </div>
+              <div class="calendar" id="calendar"></div>
 
-            <!-- Manual fallback (hidden by request) -->
-            <details class="manual hidden">
-              <summary class="muted">Manual check-in (fallback)</summary>
-              <div class="buttons mt-10">
-                <button id="checkInBtn" type="button">I studied today</button>
-                <button class="secondary" id="undoBtn" type="button">Undo today</button>
-              </div>
-            </details>
-
-            <p class="tip" id="tip"></p>
-
-            <section class="badges">
-              <h2>Achievements</h2>
-              <div id="badgesList" class="badges-list"></div>
-            </section>
-            <!-- Danger zone: destructive actions live away from daily controls -->
-            <div class="danger-zone">
-              <button id="resetAllBtn" class="btn-danger" type="button">
-                Reset all data
-              </button>
-              <div class="danger-hint">
-                Clears streak, check-ins, calendar history, and settings. Discipline stays.
+              <div class="calendar-legend">
+                <span class="legend-item"><span class="dot done"></span> studied</span>
+                <span class="legend-item"><span class="dot today"></span> today</span>
               </div>
             </div>
           </div>
-
-          <!-- Right: calendar + graph (Step 2: graph moved under calendar) -->
-          <div class="panel">
-            <div class="calendar-header">
-              <h2 class="calendar-title">Calendar</h2>
-              <div class="calendar-controls">
-                <button class="iconbtn" id="prevMonthBtn" aria-label="Previous month">‹</button>
-                <div class="calendar-month" id="monthLabel">—</div>
-                <button class="iconbtn" id="nextMonthBtn" aria-label="Next month">›</button>
-              </div>
-            </div>
-
-            <div class="calendar" id="calendar"></div>
-
-            <div class="calendar-legend">
-              <span class="legend-item"><span class="dot done"></span> studied</span>
-              <span class="legend-item"><span class="dot today"></span> today</span>
-            </div>
-
-            <!-- Graph -->
-            <section class="graph-in-panel card-lite" aria-label="Daily study graph">
-              <div class="timer-head">
-                <div>
-                  <div class="section-title">Daily study</div>
-                  <div class="muted small">Last 14 days</div>
-                </div>
-              </div>
-              <canvas id="studyGraph" class="graph-canvas"></canvas>
-            </section>
-          </div>
-        </div>
+        </section>
       </section>
+
+      <!-- =========================
+           SCREEN: PROGRESS (Graph only for now)
+           ========================= -->
+      <section id="screen-progress" class="screen" aria-label="Progress">
+        <section class="card">
+          <div class="screen-head">
+            <h2 class="screen-title">Progress</h2>
+            <p class="screen-subtitle">Your study time over the last 14 days.</p>
+          </div>
+
+          <section class="graph-in-panel card-lite" aria-label="Daily study graph">
+            <div class="timer-head">
+              <div>
+                <div class="section-title">Daily study</div>
+                <div class="muted small">Last 14 days</div>
+              </div>
+            </div>
+            <canvas id="studyGraph" class="graph-canvas"></canvas>
+          </section>
+        </section>
+      </section>
+
+      <!-- =========================
+           SCREEN: ACHIEVEMENTS (Badges only)
+           ========================= -->
+      <section id="screen-achievements" class="screen" aria-label="Achievements">
+        <section class="card">
+          <div class="screen-head">
+            <h2 class="screen-title">Achievements</h2>
+            <p class="screen-subtitle">Earn badges by keeping your streak alive.</p>
+          </div>
+
+          <section class="badges">
+            <div id="badgesList" class="badges-list"></div>
+          </section>
+
+          <!-- Leaderboard is future: keep minimal -->
+          <div class="muted small" style="margin-top:12px;">
+            Leaderboard: coming soon (connections-only).
+          </div>
+        </section>
+      </section>
+
+      <!-- =========================
+           SCREEN: SETTINGS (All controls here)
+           ========================= -->
+      <section id="screen-settings" class="screen" aria-label="Settings">
+        <section class="card">
+          <div class="screen-head">
+            <h2 class="screen-title">Settings</h2>
+            <p class="screen-subtitle">Adjust goals and rules anytime.</p>
+          </div>
+
+          <!-- Daily goal (minutes) -->
+          <div class="goal-row">
+            <div class="goal-label">Daily goal (minutes)</div>
+            <div id="goalControls" class="minutes-row">
+              <button id="goalMinusBtn" class="btn-small" type="button" aria-label="Decrease daily goal">−</button>
+              <div><span id="goalMinsVal">20</span> minutes</div>
+              <button id="goalPlusBtn" class="btn-small" type="button" aria-label="Increase daily goal">+</button>
+            </div>
+          </div>
+
+          <!-- Study plan -->
+          <div class="plan-row mt-14">
+            <div class="plan-label"><b>Study days</b> <span class="muted">(can change anytime)</span></div>
+            <div id="planDaysRow" class="days-row"></div>
+            <button id="editPlanBtn" class="btn-secondary mt-10" type="button">Edit days</button>
+          </div>
+
+          <!-- Preferences -->
+          <div class="plan-row mt-14">
+            <div class="plan-label">
+              <b>Preferences</b>
+            </div>
+
+            <label class="freeze-toggle mt-10">
+              <input id="soundToggle" type="checkbox" />
+              <span>App sounds</span>
+            </label>
+          </div>
+
+
+          <!-- Session settings -->
+          <div class="plan-row mt-14">
+            <div class="plan-label"><b>Session settings</b> <span class="muted">(can change anytime)</span></div>
+            <div class="settings-grid">
+              <label class="settings-field">
+                Max session minutes
+                <input id="settingsMaxSessionMinutes" type="number" min="5" max="720" step="5" />
+              </label>
+              <label class="settings-field">
+                Midnight rule
+                <select id="settingsMidnightRule">
+                  <option value="stop">Stop at midnight</option>
+                  <option value="split">Split across days</option>
+                </select>
+              </label>
+              <label class="settings-field">
+                Resume behavior
+                <select id="settingsResumeBehavior">
+                  <option value="cap">Cap long session</option>
+                  <option value="ask">Ask to resume</option>
+                  <option value="continue">Continue running</option>
+                </select>
+              </label>
+            </div>
+            <button id="saveSettingsBtn" class="btn-secondary mt-10" type="button">Save settings</button>
+          </div>
+
+          <div class="meta">
+            <div><span class="meta-label">Started:</span> <span id="startDate">—</span></div>
+            <div><span class="meta-label">Last check-in:</span> <span id="lastDate">—</span></div>
+          </div>
+
+          <!-- Manual fallback (hidden by request) -->
+          <details class="manual hidden">
+            <summary class="muted">Manual check-in (fallback)</summary>
+            <div class="buttons mt-10">
+              <button id="checkInBtn" type="button">I studied today</button>
+              <button class="secondary" id="undoBtn" type="button">Undo today</button>
+            </div>
+          </details>
+
+          <!-- Danger zone -->
+          <div class="danger-zone">
+            <button id="resetAllBtn" class="btn-danger" type="button">
+              Reset all data
+            </button>
+            <div class="danger-hint">
+              Clears streak, check-ins, calendar history, and settings. Discipline stays.
+            </div>
+          </div>
+        </section>
+      </section>
+
     </main>
 
     <footer class="footer">

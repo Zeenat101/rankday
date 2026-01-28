@@ -958,3 +958,85 @@ button:disabled {
     align-self: center;
   }
 }
+
+/* =========================================================
+   14) Home v2 screens + bottom navigation
+   (UI structure only)
+   ========================================================= */
+
+/* Screen switching */
+.screen {
+  display: none;
+}
+
+.screen.screen--active {
+  display: block;
+}
+
+/* Screen headings */
+.screen-head {
+  margin-bottom: 14px;
+}
+
+.screen-title {
+  margin: 0 0 6px;
+  font-size: 18px;
+  color: var(--navy);
+  font-weight: 900;
+}
+
+.screen-subtitle {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+/* Top navigation buttons row (below topbar) */
+.bottomNav {
+  position: sticky;
+  top: 64px; /* sits under the sticky .topbar */
+  z-index: 9;
+
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+
+  background: rgba(247, 246, 242, 0.92);
+  backdrop-filter: blur(10px);
+}
+
+
+.navBtn {
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: rgba(11, 31, 59, 0.04);
+  padding: 10px 8px;
+
+  font-weight: 800;
+  color: var(--navy);
+}
+
+.navBtn--active {
+  background: rgba(11, 31, 59, 0.10);
+  border-color: rgba(201, 162, 77, 0.55);
+}
+
+/* Give space so footer doesn't fight the sticky nav */
+.footer {
+  padding-bottom: 26px;
+}
+
+@media (max-width: 520px) {
+  .bottomNav {
+    gap: 8px;
+    padding: 10px 10px;
+  }
+
+  .navBtn {
+    padding: 10px 6px;
+    font-size: 13px;
+  }
+}
